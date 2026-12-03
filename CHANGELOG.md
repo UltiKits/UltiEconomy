@@ -10,6 +10,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Requires Paper 26.3, Java 25 and UltiTools-API 7.1.0 or later (`api-version: 710`). Vault remains required (tested with 1.7.3). Optional PlaceholderAPI integration requires 2.12.3 or later.
 - Ships English and Chinese MiniMessage catalogues. Manually port any old `lang/` edits using [the migration table](docs/migration-6x-to-7x.md) into `plugins/UltiTools/pluginConfig/UltiTools-Economy/messages/<locale>.yml`; convert template placeholders and formatting to MiniMessage. Use `language: auto` for client locales and `fallback-language` for the console.
 - Treats historical default currency names `Coins` and `金币` as translatable defaults without rewriting the configured value. Keeps custom names and their legacy `&` colours. Interest still settles on its due tick; Vault writes still return the result and balance synchronously.
+- Without a recipient, built-in currency names (including Vault's singular and plural names), Vault errors, and module logs use the configured `language`; with `language: auto` they use `fallback-language`. Console command replies still use `fallback-language`.
+- Legacy `&` codes in currency symbols are rendered in Adventure messages. Vault and PlaceholderAPI string results preserve the original `&` codes wherever they include a configured symbol.
 - Back up before upgrading. For rollback, restore the matching pre-upgrade server, configuration, economy and player/world data; older servers cannot read item data saved on the new stack.
 
 ## [3.0.0] - 2026-10-21

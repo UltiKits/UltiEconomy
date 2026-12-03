@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.ServerMock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 @UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
         @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class, key = "interest.enabled", value = "true"),
@@ -54,5 +55,18 @@ class EconomyScheduleIntegrationTest {
         assertThat(economy.depositToBank(uuid, 1000)).isTrue();
         assertThat(economy.getBank(uuid)).isEqualTo(2030);
         assertThat(economy.getCash(uuid)).isZero();
+    }
+
+    @Test
+    void interestCreditsFractionalCentsWithoutRounding(ServerMock server) throws NoSuchMethodException {
+        var player = server.addPlayer();
+        var uuid = player.getUniqueId();
+        economy.getOrCreateAccount(uuid, player.getName());
+        assertThat(economy.setBank(uuid, 1234.56)).isTrue();
+
+        var schedule = InterestService.class.getMethod("payInterestIfEnabled").getAnnotation(Scheduled.class);
+        new TestTime(server).advanceTicksFor(20, schedule);
+
+        assertThat(economy.getBank(uuid)).isCloseTo(1271.5968, within(1e-9));
     }
 }

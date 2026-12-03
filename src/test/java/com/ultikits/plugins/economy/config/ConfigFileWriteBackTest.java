@@ -1,14 +1,13 @@
 package com.ultikits.plugins.economy.config;
 
 import com.ultikits.plugins.economy.UltiEconomy;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.economy.testsupport.LiveEconomy;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * "the framework rewrites every key on every boot", which is a different world for an upgrade.
  */
 @DisplayName("Config write-back of a missing key (UltiEconomy#16 measurement)")
-class ConfigFileWriteBackTest {
+class ConfigFileWriteBackTest extends LiveEconomy {
 
     /** The shipped resource's shape as far as the tax section goes: it has none. */
     private static final String FILE_WITHOUT_TAX_SECTION =
@@ -208,19 +207,9 @@ class ConfigFileWriteBackTest {
         return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
     }
 
-    /**
-     * A module instance whose config folder is {@code folder}. {@link UltiToolsPlugin}'s
-     * constructors need a running server, so the instance is allocated without one and the single
-     * field {@code getConfigFile} reads is set directly.
-     */
-    private static UltiEconomy moduleWithConfigFolder(File folder) throws Exception {
-        Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-        UltiEconomy module = (UltiEconomy) unsafe.allocateInstance(UltiEconomy.class);
-        Field folderField = UltiToolsPlugin.class.getDeclaredField("resourceFolderPath");
-        folderField.setAccessible(true);
-        folderField.set(module, folder.getAbsolutePath());
+    private static UltiEconomy moduleWithConfigFolder(File folder) {
+        var module = new UltiEconomy();
+        module.setResourceFolderPath(folder.getAbsolutePath());
         return module;
     }
 }

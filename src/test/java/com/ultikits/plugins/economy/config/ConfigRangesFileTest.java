@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,15 +57,9 @@ class ConfigRangesFileTest extends com.ultikits.plugins.economy.testsupport.Live
         assertThat(config.getTransactionTaxRate()).isEqualTo(0.05);
     }
 
-    /** As {@code ConfigFileWriteBackTest}: a module allocated without a server, with its config folder set. */
-    private static UltiEconomy moduleWithConfigFolder(File folder) throws Exception {
-        Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-        UltiEconomy module = (UltiEconomy) unsafe.allocateInstance(UltiEconomy.class);
-        Field folderField = UltiToolsPlugin.class.getDeclaredField("resourceFolderPath");
-        folderField.setAccessible(true);
-        folderField.set(module, folder.getAbsolutePath());
+    private static UltiEconomy moduleWithConfigFolder(File folder) {
+        var module = new UltiEconomy();
+        module.setResourceFolderPath(folder.getAbsolutePath());
         return module;
     }
 }

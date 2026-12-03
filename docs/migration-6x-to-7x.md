@@ -4,7 +4,7 @@ Copy changed entries from the former `lang/` catalogue into
 `plugins/UltiTools/pluginConfig/UltiTools-Economy/messages/<locale>.yml` and change positional format
 specifiers to the named MiniMessage placeholders in the bundled 7.x catalogue.
 
-| New key | Previous Chinese | Previous English |
+| New key or removal | Previous Chinese | Previous English |
 | --- | --- | --- |
 | `economy.money.header` | 经济系统 | Economy System |
 | `economy.error.insufficient_balance` | 余额不足 | Insufficient balance |
@@ -78,6 +78,7 @@ specifiers to the named MiniMessage placeholders in the bundled 7.x catalogue.
 | `economy.log.treasury_write_failed` | 交易税 %s（%s）未能存入国库：%s | Transaction tax of %s (%s) could not be added to the treasury: %s |
 | `economy.log.interest_write_failed` | 利息发放：写入银行余额失败，本次未入账：%s | Interest payment: failed to write a bank balance, it was not credited: %s |
 | `economy.log.interest_row_gone` | 数据库中已没有这条余额记录（本次发放读取后被其他写入方删除） | The stored balance row no longer exists (another writer removed it after this payment read it) |
+| Removed: `economy.warn.config_save_failed` (7.x no longer writes translated defaults back to the config) | 按服务器语言写入内置文本后无法保存 %s：%s | Could not save %s after writing its built-in text in the server's language: %s |
 | `economy.warn.interest_cap` | 每次最多 interest.max-interest = %s | capped at interest.max-interest = %s per payment |
 | `economy.warn.interest_no_cap` | 不设上限，因为 interest.max-interest = %s 不大于 0 | with no cap, because interest.max-interest = %s is not above 0 |
 | `economy.warn.interest_enabled_one_wallet` | %s 中 interest.enabled 为 true，因此会发放利息：每隔 interest.interval = %d 秒（首次发放在加载后一个间隔），玩家的主货币银行存款（即 /bank、/money 和 Vault 显示的那一项，命令写出主货币名时也是这一项；每位玩家只发放一次）以及其他每种 bank-enabled: true 货币的银行存款，各自获得自身的 interest.rate = %s 作为利息，%s，且不会超过银行自身的余额上限。这会凭空产生货币。在此版本之前（UltiEconomy 2.0.0 及更早），此开关不起作用，从未发放过利息。若多台服务器共用此数据库，每台开启利息的服务器都会按全额利率发放，因此只应在其中一台上开启。要停止发放利息，请在 %s 中设置 interest.enabled: false 并执行 /ul reload %s；下一次发放将被跳过。 | interest.enabled is true in %s, so interest is paid: every interest.interval = %d seconds (the first payment one interval after load), a player's primary-currency bank balance (the one /bank, /money and Vault show, also when a command names the primary currency; paid once per player) and their bank balance in every other currency with bank-enabled: true each earn interest.rate = %s of itself, %s, never above the bank's own maximum balance. This creates money. Before this release (UltiEconomy 2.0.0 and earlier) this switch had no effect and no interest was ever paid. If several servers share this database, each one that has interest on pays the full rate, so turn it on for exactly one of them. To stop paying interest, set interest.enabled: false in %s and run /ul reload %s; the next payment is skipped. |
