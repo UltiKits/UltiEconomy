@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
  * first is what makes the second meaningful.
  */
 @DisplayName("UltiEconomy load-time warnings")
-class StartupWarningsTest {
+class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final String CONFIG_FILE = "config/config.yml";
 
@@ -405,10 +405,10 @@ class StartupWarningsTest {
         PluginLogger logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
         // Answer i18n from the real shipped catalogue of the language the case names.
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer(language));
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(effective);
         SimpleContainer context = mock(SimpleContainer.class);
         when(plugin.getContext()).thenReturn(context);
+        CatalogueText.bind(plugin, language);
         // Storage is empty, so the wallet merge logs nothing (UltiKits/UltiEconomy#25).
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(
                 new StringReader(currenciesYaml))));

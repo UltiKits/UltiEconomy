@@ -1,5 +1,8 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -87,6 +90,7 @@ public final class PrimaryWalletMerge {
     private static final int MAX_DECISIONS = 3;
 
     private final UltiToolsPlugin plugin;
+    private final Messages messages;
     private final DataOperator<PlayerAccountEntity> accounts;
     private final DataOperator<CurrencyBalanceEntity> balances;
     private final String primaryId;
@@ -113,7 +117,17 @@ public final class PrimaryWalletMerge {
                               DataOperator<CurrencyBalanceEntity> balances,
                               String primaryId,
                               Function<String, String> nameOf) {
+        this(plugin, accounts, balances, primaryId, nameOf, EconomyText.messagesFor(plugin));
+    }
+
+    public PrimaryWalletMerge(UltiToolsPlugin plugin,
+                              DataOperator<PlayerAccountEntity> accounts,
+                              DataOperator<CurrencyBalanceEntity> balances,
+                              String primaryId,
+                              Function<String, String> nameOf,
+                              Messages messages) {
         this.plugin = plugin;
+        this.messages = messages;
         this.accounts = accounts;
         this.balances = balances;
         this.primaryId = primaryId;
@@ -160,14 +174,11 @@ public final class PrimaryWalletMerge {
             markSecondWallets();
             settleMarked();
         } catch (RuntimeException e) {
-            plugin.getLogger().error(String.format(
-                    plugin.i18n("economy.log.wallet_merge.failed"), String.valueOf(e.getMessage())));
+            plugin.getLogger().error(EconomyText.plain(messages, "economy.log.wallet_merge.failed", Arg.string("reason", String.valueOf(e.getMessage()))));
             return false;
         }
         if (merged > 0 || emptyRemoved > 0 || !unsettledPlayers.isEmpty()) {
-            plugin.getLogger().info(String.format(plugin.i18n("economy.log.wallet_merge.total"),
-                    merged, cashAdded.toPlainString(), bankAdded.toPlainString(), emptyRemoved,
-                    unsettledPlayers.size()));
+            plugin.getLogger().info(EconomyText.plain(messages, "economy.log.wallet_merge.total", Arg.string("players", String.valueOf(merged)), Arg.string("cash", String.valueOf(cashAdded.toPlainString())), Arg.string("bank", String.valueOf(bankAdded.toPlainString())), Arg.string("empty", String.valueOf(emptyRemoved)), Arg.string("unmerged", String.valueOf(unsettledPlayers.size()))));
         }
         return true;
     }
@@ -196,8 +207,7 @@ public final class PrimaryWalletMerge {
             if (nonFinite != null) {
                 // Not an amount of money: leave it for an operator rather than stop the module.
                 unsettledPlayers.add(player.getKey());
-                plugin.getLogger().warn(String.format(plugin.i18n("economy.log.wallet_merge.too_large"),
-                        String.valueOf(nonFinite.getCash()), String.valueOf(nonFinite.getBank()), name));
+                plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.too_large", Arg.string("cash", String.valueOf(nonFinite.getCash())), Arg.string("bank", String.valueOf(nonFinite.getBank())), Arg.string("player", String.valueOf(name))));
                 continue;
             }
             BigDecimal addCash = BigDecimal.ZERO;
@@ -206,12 +216,10 @@ public final class PrimaryWalletMerge {
                 // A negative amount (no command of this module can produce one) is not taken from
                 // the account: nobody's balance goes down.
                 if (row.getCash() < 0) {
-                    plugin.getLogger().warn(String.format(
-                            plugin.i18n("economy.log.wallet_merge.negative_cash"), name, plain(row.getCash())));
+                    plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.negative_cash", Arg.string("player", String.valueOf(name)), Arg.string("cash", String.valueOf(plain(row.getCash())))));
                 }
                 if (row.getBank() < 0) {
-                    plugin.getLogger().warn(String.format(
-                            plugin.i18n("economy.log.wallet_merge.negative_bank"), name, plain(row.getBank())));
+                    plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.negative_bank", Arg.string("player", String.valueOf(name)), Arg.string("bank", String.valueOf(plain(row.getBank())))));
                 }
                 addCash = addCash.add(positivePart(row.getCash()));
                 addBank = addBank.add(positivePart(row.getBank()));
@@ -233,8 +241,7 @@ public final class PrimaryWalletMerge {
             if (exactTarget(beforeCash, addCash) == null || exactTarget(beforeBank, addBank) == null) {
                 // The account could not hold the result exactly: move nothing, keep the rows unmarked.
                 unsettledPlayers.add(player.getKey());
-                plugin.getLogger().warn(String.format(plugin.i18n("economy.log.wallet_merge.too_large"),
-                        addCash.toPlainString(), addBank.toPlainString(), name));
+                plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.too_large", Arg.string("cash", String.valueOf(addCash.toPlainString())), Arg.string("bank", String.valueOf(addBank.toPlainString())), Arg.string("player", String.valueOf(name))));
                 continue;
             }
             String marker = MARKER_PREFIX
@@ -442,9 +449,7 @@ public final class PrimaryWalletMerge {
         merged++;
         cashAdded = cashAdded.add(m.cashToAdd);
         bankAdded = bankAdded.add(m.bankToAdd);
-        plugin.getLogger().info(String.format(plugin.i18n("economy.log.wallet_merge.player"),
-                m.cashToAdd.toPlainString(), m.bankToAdd.toPlainString(), nameFor(uuid, account),
-                plain(targetCash), plain(targetBank)));
+        plugin.getLogger().info(EconomyText.plain(messages, "economy.log.wallet_merge.player", Arg.string("cash", String.valueOf(m.cashToAdd.toPlainString())), Arg.string("bank", String.valueOf(m.bankToAdd.toPlainString())), Arg.string("player", String.valueOf(nameFor(uuid, account))), Arg.string("final_cash", String.valueOf(plain(targetCash))), Arg.string("final_bank", String.valueOf(plain(targetBank)))));
         return true;
     }
 
@@ -519,11 +524,7 @@ public final class PrimaryWalletMerge {
     private void leaveUnsettled(String uuid, PlayerAccountEntity account, CurrencyBalanceEntity row) {
         unsettledPlayers.add(uuid);
         Marker m = Marker.parse(row.getCurrencyId());
-        plugin.getLogger().warn(String.format(plugin.i18n("economy.log.wallet_merge.unsettled"),
-                nameFor(uuid, account),
-                m != null ? m.cashToAdd.toPlainString() : plain(row.getCash()),
-                m != null ? m.bankToAdd.toPlainString() : plain(row.getBank()),
-                row.getCurrencyId()));
+        plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.unsettled", Arg.string("player", String.valueOf(nameFor(uuid, account))), Arg.string("cash", String.valueOf(m != null ? m.cashToAdd.toPlainString() : plain(row.getCash()))), Arg.string("bank", String.valueOf(m != null ? m.bankToAdd.toPlainString() : plain(row.getBank()))), Arg.string("currency", String.valueOf(row.getCurrencyId()))));
     }
 
     /**

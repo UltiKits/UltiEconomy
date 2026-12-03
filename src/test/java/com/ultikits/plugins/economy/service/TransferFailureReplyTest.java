@@ -1,34 +1,40 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.commands.PayCommand;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.i18n.CatalogueText;
+import com.ultikits.plugins.economy.testsupport.LedgerOverride;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.beans.BeanOverrides;
+import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import fixture.economy.vault.VaultPresenceFixture;
+import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.MockedStatic;
+import org.mockbukkit.mockbukkit.ServerMock;
 
-import java.io.StringReader;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.Callable;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,10 +43,21 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 /** #45: command feedback after a real framework transaction rolled back, with no refund writes. */
+@UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
+        @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class, key = "tax.enabled", value = "false"),
+        @ConfigOverride(module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
+                value = "{coins: {display-name: Coins, primary: true}, gems: {display-name: Gems, symbol: G}}")
+})
 class TransferFailureReplyTest {
-    private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
-    private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+    @Autowired private UltiEconomy module;
+    @Autowired private EconomyService ledger;
+    @Autowired private PayCommand command;
     @TempDir Path directory;
+
+    @ConfigureTestBeans
+    static void installLedger(BeanOverrides beans) {
+        LedgerOverride.install(beans);
+    }
 
     @Test
     void receiptHasNoUnreachableRefundState() {
@@ -64,68 +81,63 @@ class TransferFailureReplyTest {
 
     @ParameterizedTest(name = "{0}/{1}: {2}")
     @MethodSource("transferCases")
-    void rolledBackCreditReportsOperationFailedOrBusy(String form, String language, String outcome) throws Exception {
+    void rolledBackCreditReportsOperationFailedOrBusy(String form, String language, String outcome, ServerMock server) throws Exception {
         SimpleJsonDataOperator<PlayerAccountEntity> accounts = spy(new SimpleJsonDataOperator<>(
                 directory.resolve("accounts").toString(), PlayerAccountEntity.class));
         SimpleJsonDataOperator<CurrencyBalanceEntity> balances = spy(new SimpleJsonDataOperator<>(
                 directory.resolve("balances").toString(), CurrencyBalanceEntity.class));
-        accounts.transaction((Callable<Void>) () -> {
-            accounts.insert(PlayerAccountEntity.builder().uuid(STEVE.toString()).playerName("Steve").cash(1000).bank(0).build());
-            accounts.insert(PlayerAccountEntity.builder().uuid(ALEX.toString()).playerName("Alex").cash(0).bank(0).build());
-            return null;
-        });
-        balances.transaction((Callable<Void>) () -> {
-            balances.insert(CurrencyBalanceEntity.builder().uuid(STEVE.toString()).currencyId("gems").cash(1000).bank(0).build());
-            balances.insert(CurrencyBalanceEntity.builder().uuid(ALEX.toString()).currencyId("gems").cash(0).bank(0).build());
-            return null;
-        });
-        UltiEconomy plugin = mock(UltiEconomy.class);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer(language));
-        when(plugin.getLogger()).thenReturn(mock(PluginLogger.class));
-        EconomyConfig config = new EconomyConfig();
-        config.setTaxEnabled(false);
-        CurrencyManager currencies = new CurrencyManager(YamlConfiguration.loadConfiguration(
-                new StringReader(EconomyTestWorld.CURRENCIES_YAML)));
-        when(plugin.getCurrencyManager()).thenReturn(currencies);
-        EconomyServiceImpl service = spy(EconomyServiceImpl.createForTest(plugin, accounts, config, balances, currencies));
+        var faultFixture = mock(UltiEconomy.class);
+        CatalogueText.bind(faultFixture, "en");
+        when(faultFixture.getLogger()).thenReturn(mock(PluginLogger.class));
+        var service = spy(EconomyFixtures.economy(faultFixture, accounts, module.getConfig(EconomyConfig.class),
+                balances, module.getCurrencyManager()));
+        LedgerOverride.use(ledger, service);
+        var steve = server.addPlayer();
+        var alex = server.addPlayer();
+        steve.setLocale(Locale.forLanguageTag(language));
+        alex.setLocale(Locale.forLanguageTag(language));
+        while (steve.nextComponentMessage() != null) {
+        }
+        while (alex.nextComponentMessage() != null) {
+        }
+        var sender = steve.getUniqueId();
+        var target = alex.getUniqueId();
+        assertThat(service.setCash(sender, 1000)).isTrue();
+        assertThat(service.setCash(target, 0)).isTrue();
+        assertThat(service.setCash(sender, 1000, "gems")).isTrue();
+        assertThat(service.setCash(target, 0, "gems")).isTrue();
         TransferReceipt[] observed = {null};
         doAnswer(call -> observed[0] = (TransferReceipt) call.callRealMethod())
-                .when(service).transferWithReceipt(eq(STEVE), eq(ALEX), anyDouble());
+                .when(service).transferWithReceipt(eq(sender), eq(target), anyDouble());
         doAnswer(call -> observed[0] = (TransferReceipt) call.callRealMethod())
-                .when(service).transferWithReceipt(eq(STEVE), eq(ALEX), anyDouble(), anyString());
+                .when(service).transferWithReceipt(eq(sender), eq(target), anyDouble(), anyString());
         boolean named = "gems".equals(form);
         int[] senderWrites = {0};
-        if (named) intercept(balances, service.getBalance(ALEX, "gems").getId(), outcome, senderWrites);
-        else intercept(accounts, service.getAccount(ALEX).getId(), outcome, senderWrites);
-        Player steve = mock(Player.class);
-        Player alex = mock(Player.class);
-        when(steve.getUniqueId()).thenReturn(STEVE);
-        when(alex.getUniqueId()).thenReturn(ALEX);
-        lenient().when(steve.getName()).thenReturn("Steve");
-        lenient().when(alex.getName()).thenReturn("Alex");
-        PayCommand command = new PayCommand(plugin, service);
+        if (named) intercept(balances, service.getBalance(target, "gems").getId(), outcome, senderWrites);
+        else intercept(accounts, service.getAccount(target).getId(), outcome, senderWrites);
         double amount = "insufficient".equals(outcome) ? 1001 : 100;
-        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            bukkit.when(() -> Bukkit.getPlayer("Alex")).thenReturn(alex);
-            bukkit.when(Bukkit::getServer).thenReturn(mock(org.bukkit.Server.class));
-            if ("primary".equals(form)) command.onPay(steve, "Alex", String.valueOf(amount));
-            else command.onPayWithCurrency(steve, "Alex", String.valueOf(amount), form);
-        }
+        if ("primary".equals(form)) command.onPay(steve, alex.getName(), String.valueOf(amount));
+        else command.onPayWithCurrency(steve, alex.getName(), String.valueOf(amount), form);
         boolean success = "success".equals(outcome);
         boolean creditFailed = !success && !"insufficient".equals(outcome);
         String formatted = "primary".equals(form) ? service.formatAmount(100) : service.formatAmount(100, form);
-        String expected = success
-                ? ChatColor.GREEN + String.format(CatalogueText.text(language, "economy.pay.sent"), formatted, "Alex")
-                : ChatColor.RED + CatalogueText.text(language, "busy".equals(outcome) ? "economy.error.busy"
-                : creditFailed ? "economy.error.operation_failed" : "economy.error.insufficient_balance");
         // Assert persisted rollback before checking feedback, so RED demonstrates a message defect, not failed atomicity.
-        assertThat(named ? service.getCash(STEVE, "gems") : service.getCash(STEVE)).isEqualTo(success ? 900 : 1000);
-        assertThat(named ? service.getCash(ALEX, "gems") : service.getCash(ALEX)).isEqualTo(success ? 100 : 0);
+        assertThat(named ? service.getCash(sender, "gems") : service.getCash(sender)).isEqualTo(success ? 900 : 1000);
+        assertThat(named ? service.getCash(target, "gems") : service.getCash(target)).isEqualTo(success ? 100 : 0);
         assertThat(senderWrites[0]).isEqualTo("insufficient".equals(outcome) ? 0 : 1);
-        verify(steve).sendMessage(expected);
-        if (success) verify(alex).sendMessage(ChatColor.GREEN
-                + String.format(CatalogueText.text(language, "economy.pay.received"), "Steve", formatted));
-        else verify(alex, never()).sendMessage(anyString());
+        var messages = module.getContext().getBean(Messages.class);
+        var reply = new MessageAssertions(messages);
+        if (success) {
+            var rendered = Arg.component("amount", Component.text(formatted));
+            reply.assertMessage(steve, messages.key("economy.pay.sent"), rendered, Arg.string("player", alex.getName()));
+            reply.assertMessage(alex, messages.key("economy.pay.received"), Arg.string("player", steve.getName()), rendered);
+        } else {
+            String key = "busy".equals(outcome) ? "economy.error.busy"
+                    : creditFailed ? "economy.error.operation_failed" : "economy.error.insufficient_balance";
+            reply.assertMessage(steve, messages.key(key));
+        }
+        assertThat(steve.nextComponentMessage()).isNull();
+        assertThat(alex.nextComponentMessage()).isNull();
 
         // The receipt records the failed phase without changing the transaction's rollback or success amounts.
         TransferReceipt receipt = observed[0];

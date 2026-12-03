@@ -1,0 +1,70 @@
+package com.ultikits.plugins.economy.paper;
+
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.zip.GZIPOutputStream;
+
+import me.clip.placeholderapi.PlaceholderAPI;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public final class EconomyPaperProbe extends JavaPlugin {
+    private static final String PLAYER_NAME = "EcoPaperFixture";
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] arguments) {
+        var vault = getServer().getServicesManager().getRegistration(Economy.class);
+        if (vault == null || !"UltiEconomy".equals(vault.getProvider().getName())) {
+            throw new IllegalStateException("UltiEconomy is not the selected Vault economy");
+        }
+        var provider = vault.getProvider();
+        var player = getServer().getOfflinePlayer(PLAYER_NAME);
+        if (arguments.length == 1 && arguments[0].equals("unload")) {
+            var manager = getServer().getPluginManager();
+            var framework = manager.getPlugin("UltiTools");
+            manager.disablePlugin(framework);
+            var stillRegistered = getServer().getServicesManager().getRegistrations(Economy.class).stream()
+                    .anyMatch(registration -> registration.getProvider() == provider);
+            sender.sendMessage("UltiTools=" + framework.isEnabled()
+                    + " Vault=" + manager.isPluginEnabled("Vault")
+                    + " PlaceholderAPI=" + manager.isPluginEnabled("PlaceholderAPI")
+                    + " economyRegistered=" + stillRegistered
+                    + " placeholder=" + PlaceholderAPI.setPlaceholders(player, "%ultieconomy_cash%"));
+            return true;
+        }
+        if (arguments.length == 1 && arguments[0].equals("vault-write")) {
+            var credit = provider.depositPlayer(player, 2.5);
+            var debit = provider.withdrawPlayer(player, 2.5);
+            sender.sendMessage("deposit=" + credit.type + "/" + credit.balance
+                    + " withdraw=" + debit.type + "/" + debit.balance);
+        }
+        if (arguments.length == 1 && arguments[0].equals("seed")) {
+            try {
+                var directory = getServer().getWorldContainer().toPath().resolve(getServer().getWorlds().getFirst().getName())
+                        .resolve("players/data");
+                Files.createDirectories(directory);
+                try (var data = new DataOutputStream(new GZIPOutputStream(
+                        Files.newOutputStream(directory.resolve(player.getUniqueId() + ".dat"))))) {
+                    data.writeByte(10);
+                    data.writeUTF("");
+                    data.writeByte(3);
+                    data.writeUTF("DataVersion");
+                    data.writeInt(getServer().getUnsafe().getDataVersion());
+                    data.writeByte(0);
+                }
+            } catch (IOException exception) {
+                throw new IllegalStateException("Cannot stage the offline player", exception);
+            }
+            if (!player.hasPlayedBefore() || !provider.createPlayerAccount(player)) {
+                throw new IllegalStateException("Paper did not recognize the fixture account");
+            }
+        }
+        sender.sendMessage("Vault=" + provider.getName() + " owner=" + vault.getPlugin().getName()
+                + " balance=" + provider.getBalance(player)
+                + " placeholder=" + PlaceholderAPI.setPlaceholders(player, "%ultieconomy_cash%"));
+        return true;
+    }
+}

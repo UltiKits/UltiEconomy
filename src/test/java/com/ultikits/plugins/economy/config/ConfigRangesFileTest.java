@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.config;
 
+import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
@@ -27,7 +28,7 @@ import static org.mockito.Mockito.when;
  * not the value it holds for the file (UltiKits/UltiEconomy#29, #32).
  */
 @DisplayName("an out-of-range value falls back without the module's own save rewriting the operator's file")
-class ConfigRangesFileTest {
+class ConfigRangesFileTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     @TempDir
     Path serverDir;
@@ -42,9 +43,10 @@ class ConfigRangesFileTest {
         EconomyConfig config = new EconomyConfig();
         config.init(moduleWithConfigFolder(serverDir.toFile()));
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        when(plugin.i18n(anyString())).thenReturn("%s %s %s %s %s %s");
+        CatalogueText.bind(plugin, "en");
 
-        ConfigRanges.enforce(config, mock(PluginLogger.class), plugin);
+        ConfigRanges.enforce(config, mock(PluginLogger.class),
+                plugin.getContext().getBean(com.ultikits.ultitools.text.Messages.class));
         config.save();
 
         YamlConfiguration onDisk = YamlConfiguration.loadConfiguration(file);

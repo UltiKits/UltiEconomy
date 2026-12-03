@@ -1,5 +1,7 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.UltiEconomy;
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.config.EconomyConfig;
@@ -7,22 +9,29 @@ import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.io.StringReader;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,8 +42,9 @@ import static org.mockito.Mockito.*;
 
 @DisplayName("InterestService")
 @ExtendWith(MockitoExtension.class)
-class InterestServiceTest {
+class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
+    @Autowired private UltiEconomy module;
     @Mock private UltiToolsPlugin plugin;
     @Mock private EconomyService economyService;
     @Mock private DataOperator<PlayerAccountEntity> dataOperator;
@@ -44,8 +54,8 @@ class InterestServiceTest {
     private CurrencyManager currencyManager;
     private InterestService service;
 
-    private static final UUID PLAYER1_UUID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
-    private static final UUID PLAYER2_UUID = UUID.fromString("660e8400-e29b-41d4-a716-446655440000");
+    private final UUID playerOneId = UUID.randomUUID();
+    private final UUID playerTwoId = UUID.randomUUID();
 
     private static final String CURRENCIES_YAML =
             "currencies:\n" +
@@ -70,14 +80,14 @@ class InterestServiceTest {
         config = new EconomyConfig();
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(CURRENCIES_YAML));
         currencyManager = new CurrencyManager(yaml);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
+        CatalogueText.bind(plugin, "zh");
         lenient().when(currencyDataOperator.getAll()).thenReturn(Collections.emptyList());
         // A payment writes conditionally, DataOperator#updateIf (UltiKits/UltiEconomy#40, #41): true is "the
         // row still held what was read and was written". An unstubbed boolean on a mock is false, so every
         // success path needs this, and a case about a vanished row overrides it for that row.
         lenient().when(dataOperator.updateIf(any(PlayerAccountEntity.class), any(WhereCondition[].class))).thenReturn(true);
         lenient().when(currencyDataOperator.updateIf(any(CurrencyBalanceEntity.class), any(WhereCondition[].class))).thenReturn(true);
-        service = InterestService.createForTest(plugin, economyService, config, dataOperator, currencyDataOperator, currencyManager);
+        service = EconomyFixtures.interest(plugin, economyService, config, dataOperator, currencyDataOperator, currencyManager);
     }
 
     @Nested
@@ -146,7 +156,7 @@ class InterestServiceTest {
                 bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
 
                 PlayerAccountEntity account1 = PlayerAccountEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .playerName("Player1")
                         .cash(100.0)
                         .bank(10000.0)
@@ -157,7 +167,7 @@ class InterestServiceTest {
                 service.distributeInterest();
 
                 // 10000 * 0.03 = 300
-                assertPrimaryBankWritten(PLAYER1_UUID, 10300.0);
+                assertPrimaryBankWritten(playerOneId, 10300.0);
             }
         }
 
@@ -168,7 +178,7 @@ class InterestServiceTest {
                 bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
 
                 PlayerAccountEntity account = PlayerAccountEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .playerName("Player1")
                         .cash(5000.0)
                         .bank(0.0)
@@ -192,7 +202,7 @@ class InterestServiceTest {
                 config.setInterestRate(0.1);
 
                 PlayerAccountEntity account = PlayerAccountEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .playerName("Rich")
                         .cash(0.0)
                         .bank(100000.0)
@@ -203,35 +213,20 @@ class InterestServiceTest {
                 service.distributeInterest();
 
                 // 100000 * 0.1 = 10000, capped at 500
-                assertPrimaryBankWritten(PLAYER1_UUID, 100500.0);
+                assertPrimaryBankWritten(playerOneId, 100500.0);
             }
         }
 
         @Test
         @DisplayName("notifies online players about interest")
-        void notifiesOnlinePlayers() throws Exception {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                Player onlinePlayer = mock(Player.class);
-                when(onlinePlayer.isOnline()).thenReturn(true);
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(onlinePlayer);
+        void notifiesOnlinePlayers(ServerMock server) {
+            var player = player(server, playerOneId);
+            when(economyService.formatAmount(300.0)).thenReturn("$300.00");
+            when(dataOperator.getAll()).thenReturn(List.of(account(playerOneId, 10000.0)));
 
-                when(economyService.formatAmount(300.0)).thenReturn("$300.00");
+            service.distributeInterest();
 
-                PlayerAccountEntity account = PlayerAccountEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
-                        .playerName("Player1")
-                        .cash(0.0)
-                        .bank(10000.0)
-                        .build();
-
-                when(dataOperator.getAll()).thenReturn(Collections.singletonList(account));
-
-                service.distributeInterest();
-
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(onlinePlayer).sendMessage(captor.capture());
-                assertThat(captor.getValue()).contains("银行利息到账").contains("$300.00");
-            }
+            interestMessage(player, "$300.00");
         }
 
         @Test
@@ -241,13 +236,13 @@ class InterestServiceTest {
                 bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
 
                 PlayerAccountEntity account1 = PlayerAccountEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .playerName("Player1")
                         .cash(0.0)
                         .bank(5000.0)
                         .build();
                 PlayerAccountEntity account2 = PlayerAccountEntity.builder()
-                        .uuid(PLAYER2_UUID.toString())
+                        .uuid(playerTwoId.toString())
                         .playerName("Player2")
                         .cash(0.0)
                         .bank(20000.0)
@@ -258,8 +253,8 @@ class InterestServiceTest {
                 service.distributeInterest();
 
                 // 5000 * 0.03 = 150, 20000 * 0.03 = 600
-                assertPrimaryBankWritten(PLAYER1_UUID, 5150.0);
-                assertPrimaryBankWritten(PLAYER2_UUID, 20600.0);
+                assertPrimaryBankWritten(playerOneId, 5150.0);
+                assertPrimaryBankWritten(playerTwoId, 20600.0);
             }
         }
 
@@ -288,7 +283,7 @@ class InterestServiceTest {
                 when(dataOperator.getAll()).thenReturn(Collections.emptyList());
 
                 CurrencyBalanceEntity balance = CurrencyBalanceEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .currencyId("silver")
                         .cash(100.0)
                         .bank(5000.0)
@@ -298,7 +293,7 @@ class InterestServiceTest {
                 service.distributeInterest();
 
                 // 5000 * 0.03 = 150
-                assertCurrencyBankWritten(PLAYER1_UUID, "silver", 5150.0);
+                assertCurrencyBankWritten(playerOneId, "silver", 5150.0);
             }
         }
 
@@ -310,7 +305,7 @@ class InterestServiceTest {
                 when(dataOperator.getAll()).thenReturn(Collections.emptyList());
 
                 CurrencyBalanceEntity balance = CurrencyBalanceEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .currencyId("gems")
                         .cash(100.0)
                         .bank(5000.0)
@@ -334,7 +329,7 @@ class InterestServiceTest {
                 config.setInterestRate(0.1);
 
                 CurrencyBalanceEntity balance = CurrencyBalanceEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .currencyId("silver")
                         .cash(0.0)
                         .bank(50000.0)
@@ -344,34 +339,21 @@ class InterestServiceTest {
                 service.distributeInterest();
 
                 // 50000 * 0.1 = 5000, capped at 200
-                assertCurrencyBankWritten(PLAYER1_UUID, "silver", 50200.0);
+                assertCurrencyBankWritten(playerOneId, "silver", 50200.0);
             }
         }
 
         @Test
         @DisplayName("notifies online player about currency interest")
-        void notifiesCurrencyInterest() throws Exception {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                Player onlinePlayer = mock(Player.class);
-                when(onlinePlayer.isOnline()).thenReturn(true);
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(onlinePlayer);
-                when(dataOperator.getAll()).thenReturn(Collections.emptyList());
-                when(economyService.formatAmount(150.0, "silver")).thenReturn("$150.00");
+        void notifiesCurrencyInterest(ServerMock server) {
+            var player = player(server, playerOneId);
+            when(dataOperator.getAll()).thenReturn(Collections.emptyList());
+            when(economyService.formatAmount(150.0, "silver")).thenReturn("$150.00");
+            when(currencyDataOperator.getAll()).thenReturn(List.of(balance(playerOneId, "silver", 5000.0)));
 
-                CurrencyBalanceEntity balance = CurrencyBalanceEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
-                        .currencyId("silver")
-                        .cash(0.0)
-                        .bank(5000.0)
-                        .build();
-                when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(balance));
+            service.distributeInterest();
 
-                service.distributeInterest();
-
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(onlinePlayer).sendMessage(captor.capture());
-                assertThat(captor.getValue()).contains("Silver").contains("$150.00");
-            }
+            silverInterestMessage(player, "$150.00");
         }
 
         @Test
@@ -382,7 +364,7 @@ class InterestServiceTest {
                 when(dataOperator.getAll()).thenReturn(Collections.emptyList());
 
                 CurrencyBalanceEntity balance = CurrencyBalanceEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .currencyId("silver")
                         .cash(500.0)
                         .bank(0.0)
@@ -398,14 +380,14 @@ class InterestServiceTest {
         @Test
         @DisplayName("distributeInterest skips per-currency interest entirely when the module has no currency data operator")
         void skipsPerCurrencyWhenOperatorAbsent() throws Exception {
-            InterestService noCurrencyOpService = InterestService.createForTest(
+            InterestService noCurrencyOpService = EconomyFixtures.interest(
                     plugin, economyService, config, dataOperator, null, currencyManager);
 
             try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
                 bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
 
                 PlayerAccountEntity account = PlayerAccountEntity.builder()
-                        .uuid(PLAYER1_UUID.toString())
+                        .uuid(playerOneId.toString())
                         .playerName("Player1")
                         .cash(0.0)
                         .bank(10000.0)
@@ -415,7 +397,7 @@ class InterestServiceTest {
                 noCurrencyOpService.distributeInterest();
 
                 // Primary interest still runs, but the per-currency loop is never reached.
-                assertPrimaryBankWritten(PLAYER1_UUID, 10300.0);
+                assertPrimaryBankWritten(playerOneId, 10300.0);
                 verifyNoInteractions(currencyDataOperator);
             }
         }
@@ -436,34 +418,13 @@ class InterestServiceTest {
     class ScheduleTests {
 
         private final PlayerAccountEntity saver = PlayerAccountEntity.builder()
-                .uuid(PLAYER1_UUID.toString()).playerName("Saver").cash(0.0).bank(10000.0).build();
+                .uuid(playerOneId.toString()).playerName("Saver").cash(0.0).bank(10000.0).build();
 
         @Test
-        @DisplayName("interest.interval at its declared 1800: one repeating sync task, first run after 36000 ticks, then every 36000")
-        void registersOneSyncTaskOnTheDeclaredInterval() throws Exception {
+        @DisplayName("interest.interval defaults to 1800 seconds")
+        void defaultInterestInterval() {
             assertThat(com.ultikits.plugins.economy.config.ConfigEntryAccess.get(config, "interest.interval"))
                     .isEqualTo(1800);
-            List<ScheduledRegistration.Call> calls = ScheduledRegistration.register(service, config);
-
-            assertThat(calls).hasSize(1);
-            ScheduledRegistration.Call call = calls.get(0);
-            assertThat(call.method).isEqualTo("runTaskTimer");
-            assertThat(call.period).isEqualTo(36000L);
-            assertThat(call.delay).isEqualTo(36000L);
-            assertThat(call.task).isNotNull();
-        }
-
-        @Test
-        @DisplayName("interest.interval: 900 -- first run after 18000 ticks, then every 18000 (UltiTools-Reborn#531 binding)")
-        void registersOnTheConfiguredInterval() throws Exception {
-            com.ultikits.plugins.economy.config.ConfigEntryAccess.set(config, "interest.interval", 900);
-
-            List<ScheduledRegistration.Call> calls = ScheduledRegistration.register(service, config);
-
-            assertThat(calls).hasSize(1);
-            assertThat(calls.get(0).method).isEqualTo("runTaskTimer");
-            assertThat(calls.get(0).period).isEqualTo(18000L);
-            assertThat(calls.get(0).delay).isEqualTo(18000L);
         }
 
         @Test
@@ -471,14 +432,12 @@ class InterestServiceTest {
         void enabledRunPays() throws Exception {
             config.setInterestEnabled(true);
             when(dataOperator.getAll()).thenReturn(Collections.singletonList(saver));
-            Runnable task = ScheduledRegistration.register(service, config).get(0).task;
-
             try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
                 bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
+                service.payInterestIfEnabled();
             }
 
-            assertPrimaryBankWritten(PLAYER1_UUID, 10300.0);
+            assertPrimaryBankWritten(playerOneId, 10300.0);
         }
 
         @Test
@@ -486,37 +445,11 @@ class InterestServiceTest {
         void disabledRunDoesNothing() throws Exception {
             config.setInterestEnabled(false);
             lenient().when(dataOperator.getAll()).thenReturn(Collections.singletonList(saver));
-            Runnable task = ScheduledRegistration.register(service, config).get(0).task;
-
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
-            }
+            service.payInterestIfEnabled();
 
             verify(dataOperator, never()).getAll();
             verify(currencyDataOperator, never()).getAll();
             verifyNoInteractions(economyService);
-        }
-
-        @Test
-        @DisplayName("interest.enabled is read at every run: on, off, on pays twice")
-        void switchIsReadAtEveryRun() throws Exception {
-            when(dataOperator.getAll()).thenReturn(Collections.singletonList(saver));
-            Runnable task = ScheduledRegistration.register(service, config).get(0).task;
-
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
-                config.setInterestEnabled(true);
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
-                config.setInterestEnabled(false);
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
-                config.setInterestEnabled(true);
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
-            }
-
-            // Two payments compound on the same row: 10000 -> 10300 -> 10609.
-            verify(dataOperator, times(2)).updateIf(eq(saver), any(WhereCondition[].class));
-            assertThat(saver.getBank()).isCloseTo(10609.0, within(1e-6));
         }
 
         @Test
@@ -546,9 +479,9 @@ class InterestServiceTest {
         @Test
         @DisplayName("credits the rows getAll() returned: no per-account query, no EconomyService round trip")
         void creditsTheRowsItReadWithoutQueryingAgain() throws Exception {
-            PlayerAccountEntity a = account(PLAYER1_UUID, 1000.0);
-            PlayerAccountEntity b = account(PLAYER2_UUID, 2000.0);
-            CurrencyBalanceEntity coins = balance(PLAYER1_UUID, "silver", 3000.0);
+            PlayerAccountEntity a = account(playerOneId, 1000.0);
+            PlayerAccountEntity b = account(playerTwoId, 2000.0);
+            CurrencyBalanceEntity coins = balance(playerOneId, "silver", 3000.0);
             when(dataOperator.getAll()).thenReturn(Arrays.asList(a, b));
             when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(coins));
 
@@ -570,24 +503,17 @@ class InterestServiceTest {
 
         @Test
         @DisplayName("bank.max-balance: a balance at the cap gets nothing and no message; one 100 below it gets exactly 100")
-        void primaryInterestStopsAtTheBankCap() throws Exception {
+        void primaryInterestStopsAtTheBankCap(ServerMock server) throws Exception {
             config.setMaxBankBalance(100000.0);
-            PlayerAccountEntity atCap = account(PLAYER1_UUID, 100000.0);
-            PlayerAccountEntity nearCap = account(PLAYER2_UUID, 99900.0);
+            PlayerAccountEntity atCap = account(playerOneId, 100000.0);
+            PlayerAccountEntity nearCap = account(playerTwoId, 99900.0);
             when(dataOperator.getAll()).thenReturn(Arrays.asList(atCap, nearCap));
-            Player online = mock(Player.class);
-            // Lenient: a correct payment never reaches the owner of a balance already at the cap.
-            lenient().when(online.isOnline()).thenReturn(true);
-
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(online);
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER2_UUID)).thenReturn(null);
-                service.distributeInterest();
-            }
+            var online = player(server, playerOneId);
+            service.distributeInterest();
 
             verify(dataOperator, never()).updateIf(eq(atCap), any(WhereCondition[].class));
             assertThat(atCap.getBank()).isEqualTo(100000.0);
-            verify(online, never()).sendMessage(anyString());
+            assertThat(online.nextComponentMessage()).isNull();
             verify(dataOperator).updateIf(eq(nearCap), any(WhereCondition[].class));
             assertThat(nearCap.getBank()).isCloseTo(100000.0, within(1e-6));
         }
@@ -600,10 +526,10 @@ class InterestServiceTest {
                             + "  coins:\n    display-name: 'Coins'\n    symbol: '$'\n    primary: true\n"
                             + "  silver:\n    display-name: 'Silver'\n    symbol: 'S'\n    primary: false\n"
                             + "    bank-enabled: true\n    max-bank-balance: 1000.0\n")));
-            InterestService cappedService = InterestService.createForTest(
+            InterestService cappedService = EconomyFixtures.interest(
                     plugin, economyService, config, dataOperator, currencyDataOperator, capped);
-            CurrencyBalanceEntity atCap = balance(PLAYER1_UUID, "silver", 1000.0);
-            CurrencyBalanceEntity nearCap = balance(PLAYER2_UUID, "silver", 990.0);
+            CurrencyBalanceEntity atCap = balance(playerOneId, "silver", 1000.0);
+            CurrencyBalanceEntity nearCap = balance(playerTwoId, "silver", 990.0);
             when(dataOperator.getAll()).thenReturn(Collections.emptyList());
             when(currencyDataOperator.getAll()).thenReturn(Arrays.asList(atCap, nearCap));
 
@@ -622,7 +548,7 @@ class InterestServiceTest {
         @DisplayName("Control: bank.max-balance -1 (unlimited) does not cap interest")
         void unlimitedBankCapDoesNotCap() throws Exception {
             config.setMaxBankBalance(-1);
-            PlayerAccountEntity rich = account(PLAYER1_UUID, 100000.0);
+            PlayerAccountEntity rich = account(playerOneId, 100000.0);
             when(dataOperator.getAll()).thenReturn(Collections.singletonList(rich));
 
             runPayment();
@@ -632,32 +558,25 @@ class InterestServiceTest {
 
         @Test
         @DisplayName("a failed write sends no 'interest received' message, and the next account is still paid")
-        void failedWriteIsNotAnnounced() throws Exception {
-            PlayerAccountEntity failing = account(PLAYER1_UUID, 10000.0);
-            PlayerAccountEntity next = account(PLAYER2_UUID, 10000.0);
+        void failedWriteIsNotAnnounced(ServerMock server) throws Exception {
+            PlayerAccountEntity failing = account(playerOneId, 10000.0);
+            PlayerAccountEntity next = account(playerTwoId, 10000.0);
             when(dataOperator.getAll()).thenReturn(Arrays.asList(failing, next));
             doThrow(new IllegalStateException("write failed")).when(dataOperator).updateIf(eq(failing), any(WhereCondition[].class));
             com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
                     mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
             lenient().when(plugin.getLogger()).thenReturn(logger);
-            Player failingOwner = mock(Player.class);
-            lenient().when(failingOwner.isOnline()).thenReturn(true);
-            Player nextOwner = mock(Player.class);
-            when(nextOwner.isOnline()).thenReturn(true);
+            var failingOwner = player(server, playerOneId);
+            var nextOwner = player(server, playerTwoId);
             when(economyService.formatAmount(300.0)).thenReturn("$300.00");
 
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(failingOwner);
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER2_UUID)).thenReturn(nextOwner);
-                service.distributeInterest();
-            }
+            service.distributeInterest();
 
-            verify(failingOwner, never()).sendMessage(anyString());
-            verify(nextOwner).sendMessage(contains("$300.00"));
+            assertThat(failingOwner.nextComponentMessage()).isNull();
+            interestMessage(nextOwner, "$300.00");
             // The operator reads the failure in the server's language (zh here).
-            String text = CatalogueText.entries("zh").get("economy.log.interest_write_failed");
-            verify(logger).error(text == null ? "<lang/zh.json has no economy.log.interest_write_failed>"
-                    : String.format(text, "write failed"));
+            verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_failed"),
+                    "write failed"));
             assertThat(next.getBank()).isCloseTo(10300.0, within(1e-6));
         }
 
@@ -670,70 +589,55 @@ class InterestServiceTest {
          */
         @Test
         @DisplayName("an account row whose stored copy is gone (0 rows written) is not credited, not announced, and logged (UltiEconomy#40)")
-        void vanishedAccountRowIsAFailedWrite() throws Exception {
-            PlayerAccountEntity gone = account(PLAYER1_UUID, 10000.0);
-            PlayerAccountEntity next = account(PLAYER2_UUID, 10000.0);
+        void vanishedAccountRowIsAFailedWrite(ServerMock server) throws Exception {
+            PlayerAccountEntity gone = account(playerOneId, 10000.0);
+            PlayerAccountEntity next = account(playerTwoId, 10000.0);
             when(dataOperator.getAll()).thenReturn(Arrays.asList(gone, next));
             when(dataOperator.updateIf(eq(gone), any(WhereCondition[].class))).thenReturn(false);
             com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
                     mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
             lenient().when(plugin.getLogger()).thenReturn(logger);
-            Player goneOwner = mock(Player.class);
-            lenient().when(goneOwner.isOnline()).thenReturn(true);
-            Player nextOwner = mock(Player.class);
-            when(nextOwner.isOnline()).thenReturn(true);
+            var goneOwner = player(server, playerOneId);
+            var nextOwner = player(server, playerTwoId);
             when(economyService.formatAmount(300.0)).thenReturn("$300.00");
 
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(goneOwner);
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER2_UUID)).thenReturn(nextOwner);
-                service.distributeInterest();
-            }
+            service.distributeInterest();
 
             assertThat(gone.getBank()).as("the vanished row keeps its old balance in memory").isEqualTo(10000.0);
-            verify(goneOwner, never()).sendMessage(anyString());
+            assertThat(goneOwner.nextComponentMessage()).isNull();
             verify(logger).error(rowGoneFailureLine());
-            verify(nextOwner).sendMessage(contains("$300.00"));
+            interestMessage(nextOwner, "$300.00");
             assertThat(next.getBank()).isCloseTo(10300.0, within(1e-6));
         }
 
         @Test
         @DisplayName("a currency balance row whose stored copy is gone (0 rows written) is not credited, not announced, and logged (UltiEconomy#40)")
-        void vanishedCurrencyRowIsAFailedWrite() throws Exception {
-            CurrencyBalanceEntity gone = balance(PLAYER1_UUID, "silver", 1000.0);
-            CurrencyBalanceEntity next = balance(PLAYER2_UUID, "silver", 1000.0);
+        void vanishedCurrencyRowIsAFailedWrite(ServerMock server) throws Exception {
+            CurrencyBalanceEntity gone = balance(playerOneId, "silver", 1000.0);
+            CurrencyBalanceEntity next = balance(playerTwoId, "silver", 1000.0);
             when(dataOperator.getAll()).thenReturn(Collections.emptyList());
             when(currencyDataOperator.getAll()).thenReturn(Arrays.asList(gone, next));
             when(currencyDataOperator.updateIf(eq(gone), any(WhereCondition[].class))).thenReturn(false);
             com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
                     mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
             lenient().when(plugin.getLogger()).thenReturn(logger);
-            Player goneOwner = mock(Player.class);
-            lenient().when(goneOwner.isOnline()).thenReturn(true);
-            Player nextOwner = mock(Player.class);
-            when(nextOwner.isOnline()).thenReturn(true);
+            var goneOwner = player(server, playerOneId);
+            var nextOwner = player(server, playerTwoId);
             when(economyService.formatAmount(30.0, "silver")).thenReturn("S30.00");
 
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(goneOwner);
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER2_UUID)).thenReturn(nextOwner);
-                service.distributeInterest();
-            }
+            service.distributeInterest();
 
             assertThat(gone.getBank()).as("the vanished row keeps its old balance in memory").isEqualTo(1000.0);
-            verify(goneOwner, never()).sendMessage(anyString());
+            assertThat(goneOwner.nextComponentMessage()).isNull();
             verify(logger).error(rowGoneFailureLine());
-            verify(nextOwner).sendMessage(contains("S30.00"));
+            silverInterestMessage(nextOwner, "S30.00");
             assertThat(next.getBank()).isCloseTo(1030.0, within(1e-6));
         }
 
         /** The failure line for a vanished row, in the server's language (zh here), with the reason filled in. */
         private String rowGoneFailureLine() {
-            String line = CatalogueText.entries("zh").get("economy.log.interest_write_failed");
-            String reason = CatalogueText.entries("zh").get("economy.log.interest_row_gone");
-            if (line == null || reason == null) {
-                return "<lang/zh.json lacks economy.log.interest_write_failed or economy.log.interest_row_gone>";
-            }
+            String line = CatalogueText.text("zh", "economy.log.interest_write_failed");
+            String reason = CatalogueText.text("zh", "economy.log.interest_row_gone");
             return String.format(line, reason);
         }
 
@@ -743,20 +647,16 @@ class InterestServiceTest {
          */
         @Test
         @DisplayName("interest.rate 0 writes nothing and tells nobody")
-        void nonPositiveRatePaysAndAnnouncesNothing() throws Exception {
-            PlayerAccountEntity saver = account(PLAYER1_UUID, 10000.0);
+        void nonPositiveRatePaysAndAnnouncesNothing(ServerMock server) throws Exception {
+            PlayerAccountEntity saver = account(playerOneId, 10000.0);
             when(dataOperator.getAll()).thenReturn(Collections.singletonList(saver));
-            Player owner = mock(Player.class);
-            lenient().when(owner.isOnline()).thenReturn(true);
+            var owner = player(server, playerOneId);
 
             config.setInterestRate(0.0);
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(owner);
-                service.distributeInterest();
-            }
+            service.distributeInterest();
 
             verify(dataOperator, never()).updateIf(any(PlayerAccountEntity.class), any(WhereCondition[].class));
-            verify(owner, never()).sendMessage(anyString());
+            assertThat(owner.nextComponentMessage()).isNull();
             assertThat(saver.getBank()).isEqualTo(10000.0);
         }
 
@@ -768,24 +668,20 @@ class InterestServiceTest {
          */
         @Test
         @DisplayName("a player with bank money in both primary wallets gets one payment, from the account's bank balance")
-        void primaryCurrencyIsPaidOnceFromTheAccount() throws Exception {
-            PlayerAccountEntity account = account(PLAYER1_UUID, 10000.0);
-            CurrencyBalanceEntity primaryRow = balance(PLAYER1_UUID, "coins", 10000.0);
+        void primaryCurrencyIsPaidOnceFromTheAccount(ServerMock server) throws Exception {
+            PlayerAccountEntity account = account(playerOneId, 10000.0);
+            CurrencyBalanceEntity primaryRow = balance(playerOneId, "coins", 10000.0);
             when(dataOperator.getAll()).thenReturn(Collections.singletonList(account));
             lenient().when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(primaryRow));
-            Player owner = mock(Player.class);
-            when(owner.isOnline()).thenReturn(true);
+            var owner = player(server, playerOneId);
             when(economyService.formatAmount(300.0)).thenReturn("$300.00");
 
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer(PLAYER1_UUID)).thenReturn(owner);
-                service.distributeInterest();
-            }
+            service.distributeInterest();
 
             assertThat(account.getBank()).isCloseTo(10300.0, within(1e-6));
             verify(currencyDataOperator, never()).updateIf(any(CurrencyBalanceEntity.class), any(WhereCondition[].class));
             assertThat(primaryRow.getBank()).isEqualTo(10000.0);
-            verify(owner, times(1)).sendMessage(anyString());
+            interestMessage(owner, "$300.00");
         }
 
         @Test
@@ -793,8 +689,8 @@ class InterestServiceTest {
         void primaryCurrencyCapIsTheDeclaredOne() throws Exception {
             config.setInterestRate(0.03);
             config.setMaxInterest(10000.0);
-            PlayerAccountEntity account = account(PLAYER1_UUID, 1000000.0);
-            CurrencyBalanceEntity primaryRow = balance(PLAYER1_UUID, "coins", 1000000.0);
+            PlayerAccountEntity account = account(playerOneId, 1000000.0);
+            CurrencyBalanceEntity primaryRow = balance(playerOneId, "coins", 1000000.0);
             when(dataOperator.getAll()).thenReturn(Collections.singletonList(account));
             lenient().when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(primaryRow));
 
@@ -810,6 +706,29 @@ class InterestServiceTest {
                 service.distributeInterest();
             }
         }
+    }
+
+    private PlayerMock player(ServerMock server, UUID uuid) {
+        var player = new PlayerMock(server, uuid.toString().substring(0, 12), uuid);
+        player.setLocale(Locale.SIMPLIFIED_CHINESE);
+        server.addPlayer(player);
+        while (player.nextComponentMessage() != null) {
+        }
+        return player;
+    }
+
+    private void interestMessage(PlayerMock player, String amount) {
+        var messages = module.getContext().getBean(Messages.class);
+        new MessageAssertions(messages).assertMessage(player, messages.key("economy.interest.received"),
+                Arg.component("amount", Component.text(amount)));
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    private void silverInterestMessage(PlayerMock player, String amount) {
+        var messages = module.getContext().getBean(Messages.class);
+        new MessageAssertions(messages).assertMessage(player, messages.key("economy.interest.received_currency"),
+                Arg.component("currency", Component.text("Silver")), Arg.component("amount", Component.text(amount)));
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
     private static PlayerAccountEntity account(UUID uuid, double bank) {

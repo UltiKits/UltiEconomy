@@ -31,33 +31,6 @@ public class LeaderboardService {
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
     }
 
-    @SuppressWarnings("all")
-    static LeaderboardService createForTest(EconomyConfig config,
-                                            DataOperator<PlayerAccountEntity> dataOperator,
-                                            DataOperator<CurrencyBalanceEntity> currencyDataOperator,
-                                            CurrencyManager currencyManager) {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            LeaderboardService svc = (LeaderboardService) unsafe.allocateInstance(LeaderboardService.class);
-            svc.config = config;
-            svc.dataOperator = dataOperator;
-            svc.currencyDataOperator = currencyDataOperator;
-            svc.currencyManager = currencyManager;
-            // Field initializers don't run with allocateInstance
-            java.lang.reflect.Field cl = LeaderboardService.class.getDeclaredField("cachedLeaderboard");
-            cl.setAccessible(true);
-            cl.set(svc, java.util.Collections.emptyList());
-            java.lang.reflect.Field clb = LeaderboardService.class.getDeclaredField("currencyLeaderboards");
-            clb.setAccessible(true);
-            clb.set(svc, java.util.Collections.emptyMap());
-            return svc;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
     /**
      * The scheduled refresh: rebuilds the primary leaderboard and every configured currency's own
      * leaderboard (UltiKits/UltiEconomy#15). Runs once as soon as the module has loaded, so the rank

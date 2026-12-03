@@ -1,96 +1,97 @@
 package com.ultikits.plugins.economy.listener;
 
 import com.ultikits.plugins.economy.UltiEconomy;
-import com.ultikits.plugins.economy.factory.MoneyNoteFactory;
-import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.service.EconomyService;
-import org.bukkit.entity.Player;
+import com.ultikits.plugins.economy.service.EconomyTestWorld;
+import com.ultikits.plugins.economy.testsupport.LedgerOverride;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.beans.BeanOverrides;
+import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import fixture.economy.vault.VaultPresenceFixture;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.block.BlockFace;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
-import org.junit.jupiter.api.DisplayName;
+import org.bukkit.inventory.EquipmentSlot;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-/**
- * UltiKits/UltiEconomy#41 follow-up: redeeming a money note by right-click when the credit gave up
- * because another server kept changing the balance tells the player to try again and keeps the note.
- * Before, the redeem failed silently.
- */
-@DisplayName("UltiEconomy#41: a right-click redeem that lost to another server says busy and keeps the note")
+@UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = @ConfigOverride(
+        module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
+        value = "{coins: {display-name: Coins, primary: true}, gems: {display-name: Gems, bank-enabled: true}}"))
 class NoteRedeemBusyReplyTest {
+    @Autowired
+    private UltiEconomy module;
+    @Autowired
+    private EconomyService service;
+    private EconomyTestWorld world;
+    private PlayerMock player;
 
-    private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+    @ConfigureTestBeans
+    static void bindLedger(BeanOverrides beans) {
+        LedgerOverride.install(beans);
+    }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"coins,en,Operation failed", "gems,en,Operation failed",
-            "coins,zh,操作失败", "gems,zh,操作失败"})
-    void missingWalletRedeemReportsFailureAndKeepsTheNote(String currency, String language, String expected) {
-        com.ultikits.plugins.economy.service.EconomyTestWorld world =
-                com.ultikits.plugins.economy.service.EconomyTestWorld.relational();
-        UltiEconomy plugin = mock(UltiEconomy.class);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer(language));
-        lenient().when(plugin.getCurrencyManager()).thenReturn(world.currencies);
-        MoneyNoteFactory notes = mock(MoneyNoteFactory.class);
-        ItemStack held = mock(ItemStack.class);
-        when(notes.isMoneyNote(held)).thenReturn(true);
-        when(notes.getNoteValue(held)).thenReturn(100.0);
-        when(notes.getNoteCurrency(held)).thenReturn(currency);
-        Player player = mock(Player.class);
-        PlayerInventory inventory = mock(PlayerInventory.class);
-        when(player.getUniqueId()).thenReturn(STEVE);
-        when(player.getInventory()).thenReturn(inventory);
-        when(inventory.getItemInMainHand()).thenReturn(held);
-        PlayerInteractEvent event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, held, null, null);
+    @BeforeEach
+    void setup(ServerMock server) {
+        world = EconomyTestWorld.relational();
+        LedgerOverride.use(service, world.service);
+        player = server.addPlayer();
+        while (player.nextComponentMessage() != null) {
+        }
+    }
 
-        NoteRedeemListener.createForTest(plugin, world.service, notes).onInteract(event);
-
-        verify(player).sendMessage(org.bukkit.ChatColor.RED + expected);
-        verify(inventory, never()).setItemInMainHand(any());
-        verify(held, never()).setAmount(anyInt());
-        assertThat(event.isCancelled()).isTrue();
-        assertThat(world.account(STEVE)).isNull();
+    @ParameterizedTest
+    @CsvSource({"coins,en,Operation failed", "gems,en,Operation failed", "coins,zh,操作失败", "gems,zh,操作失败"})
+    void missingWalletRedeemReportsFailureAndKeepsTheNote(String currency, String language, String expected,
+                                                          ServerMock server) {
+        world = EconomyTestWorld.relational();
+        LedgerOverride.use(service, world.service);
+        player.setLocale(Locale.forLanguageTag(language));
+        refuseRedeem(server, currency, "economy.error.operation_failed", expected);
+        assertThat(world.account(player.getUniqueId())).isNull();
         assertThat(world.balanceRows("gems")).isEmpty();
     }
 
     @Test
-    @DisplayName("right-click redeem under contention: busy reply, note kept, event cancelled")
-    void busyRedeemKeepsTheNote() {
-        UltiEconomy plugin = mock(UltiEconomy.class);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-        EconomyService service = mock(EconomyService.class);
-        when(service.getPrimaryCurrencyId()).thenReturn("coins");
-        when(service.addCash(STEVE, 100.0)).thenReturn(false);
-        when(service.isLastChangeBusy()).thenReturn(true);
-        MoneyNoteFactory notes = mock(MoneyNoteFactory.class);
-        ItemStack held = mock(ItemStack.class);
-        when(notes.isMoneyNote(held)).thenReturn(true);
-        when(notes.getNoteValue(held)).thenReturn(100.0);
-        when(notes.getNoteCurrency(held)).thenReturn("coins");
-        Player player = mock(Player.class);
-        PlayerInventory inventory = mock(PlayerInventory.class);
-        when(player.getUniqueId()).thenReturn(STEVE);
-        when(player.getInventory()).thenReturn(inventory);
-        when(inventory.getItemInMainHand()).thenReturn(held);
-
-        PlayerInteractEvent event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, held, null, null);
-        NoteRedeemListener.createForTest(plugin, service, notes).onInteract(event);
-
-        verify(player).sendMessage(org.mockito.ArgumentMatchers.contains("please try again"));
-        verify(inventory, never()).setItemInMainHand(any());
-        verify(held, never()).setAmount(anyInt());
-        assertThat(event.isCancelled()).isTrue();
+    void repeatedLedgerContentionReportsBusyAndKeepsTheNote(ServerMock server) {
+        assertThat(world.service.setCash(player.getUniqueId(), 1000)).isTrue();
+        var contended = world.contendedService();
+        LedgerOverride.use(service, contended);
+        player.setLocale(Locale.US);
+        refuseRedeem(server, "coins", "economy.error.busy", "The balance is being changed on another server right now; please try again.");
+        assertThat(contended.isLastChangeBusy()).isTrue();
+        assertThat(world.account(player.getUniqueId()).getCash()).isLessThan(1100);
     }
+
+    private void refuseRedeem(ServerMock server, String currency, String messageKey, String expected) {
+        var held = module.getMoneyNoteFactory().createNote(currency, 100, player.getUniqueId(), player.getName());
+        held.setAmount(2);
+        var original = held.clone();
+        player.getInventory().setItemInMainHand(held);
+        var event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, held, null, BlockFace.SELF, EquipmentSlot.HAND);
+        server.getPluginManager().callEvent(event);
+
+        assertThat(event.isCancelled()).isTrue();
+        assertThat(player.getInventory().getItemInMainHand()).isEqualTo(original);
+        var messages = module.getContext().getBean(Messages.class);
+        var key = messages.key(messageKey);
+        assertThat(messages.render(key, player).compact()).isEqualTo(Component.text(expected, NamedTextColor.RED));
+        new MessageAssertions(messages).assertMessage(player, key);
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
 }

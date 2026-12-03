@@ -1,215 +1,151 @@
 package com.ultikits.plugins.economy.commands;
 
-import com.ultikits.plugins.economy.i18n.CatalogueText;
+import com.ultikits.plugins.economy.UltiEconomy;
+import com.ultikits.plugins.economy.config.EconomyConfig;
+import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.service.EconomyService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import org.bukkit.Bukkit;
-import org.bukkit.Server;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.junit.jupiter.MockitoExtension;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import fixture.economy.vault.VaultPresenceFixture;
+import net.kyori.adventure.text.Component;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
 
-@DisplayName("PayCommand")
-@ExtendWith(MockitoExtension.class)
+@UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
+        @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class, key = "tax.enabled", value = "false"),
+        @ConfigOverride(module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
+                value = "{coins: {display-name: Coins, primary: true}, gems: {display-name: Gems, symbol: G}}")
+})
 class PayCommandTest {
+    @Autowired private UltiEconomy module;
+    @Autowired private PayCommand command;
+    @Autowired private EconomyService economy;
 
-    @Mock private com.ultikits.plugins.economy.UltiEconomy plugin;
-    @Mock private EconomyService economyService;
-    @Mock private Player sender;
-    @Mock private Player target;
-    @Mock private Server server;
-
-    private PayCommand command;
-    private static final UUID SENDER_UUID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
-    private static final UUID TARGET_UUID = UUID.fromString("660e8400-e29b-41d4-a716-446655440000");
+    private Messages messages;
+    private PlayerMock sender;
+    private PlayerMock target;
 
     @BeforeEach
-    void setUp() {
-        lenient().when(plugin.getCurrencyManager()).thenReturn(com.ultikits.plugins.economy.testsupport.Currencies.coinsAndGems());
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-        lenient().when(sender.getUniqueId()).thenReturn(SENDER_UUID);
-        lenient().when(sender.getName()).thenReturn("Alice");
-        lenient().when(target.getUniqueId()).thenReturn(TARGET_UUID);
-        lenient().when(target.getName()).thenReturn("Bob");
-        command = new PayCommand(plugin, economyService);
-    }
-
-    @Nested
-    @DisplayName("Failure Cases")
-    class FailureCases {
-
-        @Test
-        @DisplayName("invalid amount shows error")
-        void invalidAmount() {
-            command.onPay(sender, "Bob", "abc");
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("无效的金额");
+    void setUp(ServerMock server) {
+        messages = module.getContext().getBean(Messages.class);
+        sender = server.addPlayer();
+        target = server.addPlayer();
+        sender.setLocale(Locale.SIMPLIFIED_CHINESE);
+        sender.setOp(true);
+        while (sender.nextComponentMessage() != null) {
         }
-
-        @Test
-        @DisplayName("zero amount shows error")
-        void zeroAmount() {
-            command.onPay(sender, "Bob", "0");
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("金额必须大于零");
-        }
-
-        @Test
-        @DisplayName("negative amount shows error")
-        void negativeAmount() {
-            command.onPay(sender, "Bob", "-50");
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("金额必须大于零");
-        }
-
-        @Test
-        @DisplayName("offline player shows error")
-        void offlinePlayer() {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer("Nobody")).thenReturn(null);
-
-                command.onPay(sender, "Nobody", "100");
-
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(sender).sendMessage(captor.capture());
-                assertThat(captor.getValue()).contains("玩家不存在");
-            }
-        }
-
-        @Test
-        @DisplayName("self-transfer shows error")
-        void selfTransfer() {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                // Return a player with same UUID as sender
-                Player self = mock(Player.class);
-                when(self.getUniqueId()).thenReturn(SENDER_UUID);
-                bukkit.when(() -> Bukkit.getPlayer("Alice")).thenReturn(self);
-
-                command.onPay(sender, "Alice", "100");
-
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(sender).sendMessage(captor.capture());
-                // Paying yourself is its own refusal, not an invalid amount.
-                assertThat(captor.getValue()).contains("不能向自己转账");
-            }
+        while (target.nextComponentMessage() != null) {
         }
     }
 
-    @Nested
-    @DisplayName("Currency Failure Cases")
-    class CurrencyFailureCases {
+    @ParameterizedTest
+    @CsvSource({"abc,invalid_amount", "0,amount_not_positive", "-50,amount_not_positive"})
+    void bothFormsRefuseInvalidAmounts(String amount, String key, ServerMock server) {
+        dispatch(server, target.getName() + " " + amount);
+        assertReply("economy.error." + key);
+        dispatch(server, target.getName() + " " + amount + " gems");
+        assertReply("economy.error." + key);
+        assertThat(target.nextComponentMessage()).isNull();
+    }
 
-        @Test
-        @DisplayName("currency transfer with invalid amount shows error")
-        void currencyInvalidAmount() {
-            command.onPayWithCurrency(sender, "Bob", "abc", "gems");
+    @ParameterizedTest
+    @ValueSource(strings = {"", " gems"})
+    void bothFormsRefuseAnOfflineRecipient(String currency, ServerMock server) {
+        dispatch(server, "Nobody 100" + currency);
+        assertReply("economy.error.player_not_found");
+    }
 
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("无效的金额");
-        }
-
-        @Test
-        @DisplayName("currency transfer with zero amount shows error")
-        void currencyZeroAmount() {
-            command.onPayWithCurrency(sender, "Bob", "0", "gems");
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("金额必须大于零");
-        }
-
-        @Test
-        @DisplayName("currency transfer with negative amount shows error")
-        void currencyNegativeAmount() {
-            command.onPayWithCurrency(sender, "Bob", "-50", "gems");
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(sender).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("金额必须大于零");
-        }
-
-        @Test
-        @DisplayName("currency transfer to offline player shows error")
-        void currencyOfflinePlayer() {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer("Nobody")).thenReturn(null);
-
-                command.onPayWithCurrency(sender, "Nobody", "100", "gems");
-
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(sender).sendMessage(captor.capture());
-                assertThat(captor.getValue()).contains("玩家不存在");
-            }
-        }
-
-        @Test
-        @DisplayName("currency self-transfer shows error")
-        void currencySelfTransfer() {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                Player self = mock(Player.class);
-                when(self.getUniqueId()).thenReturn(SENDER_UUID);
-                bukkit.when(() -> Bukkit.getPlayer("Alice")).thenReturn(self);
-
-                command.onPayWithCurrency(sender, "Alice", "100", "gems");
-
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(sender).sendMessage(captor.capture());
-                // Paying yourself is its own refusal, not an invalid amount.
-                assertThat(captor.getValue()).contains("不能向自己转账");
-            }
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"", " gems"})
+    void bothFormsDistinguishSelfPaymentFromInvalidAmount(String currency, ServerMock server) {
+        dispatch(server, sender.getName() + " 100" + currency);
+        assertReply("economy.pay.self");
     }
 
     @Test
-    @DisplayName("handleHelp sends command usage messages")
-    void handleHelpShowsCommands() throws Exception {
-        @SuppressWarnings("unchecked")
-        CommandSender helpSender = mock(CommandSender.class);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
+    void anUnknownCurrencyIsRefusedWithoutMovingMoney(ServerMock server) {
+        assertThat(economy.setCash(sender.getUniqueId(), 1000)).isTrue();
+        assertThat(economy.setCash(target.getUniqueId(), 0)).isTrue();
+        assertThat(economy.setCash(sender.getUniqueId(), 1000, "gems")).isTrue();
+        assertThat(economy.setCash(target.getUniqueId(), 0, "gems")).isTrue();
+        var storage = module.getDataOperator(CurrencyBalanceEntity.class);
+        var count = storage.getAll().size();
 
-        java.lang.reflect.Method helpMethod = PayCommand.class.getDeclaredMethod("handleHelp", CommandSender.class);
-        helpMethod.setAccessible(true);
-        helpMethod.invoke(command, helpSender);
+        dispatch(server, target.getName() + " 100 rubies");
 
-        verify(helpSender, atLeast(2)).sendMessage(anyString());
+        assertReply("economy.error.currency_not_found");
+        assertThat(target.nextComponentMessage()).isNull();
+        assertThat(storage.getAll()).hasSize(count);
+        assertThat(economy.getCash(sender.getUniqueId())).isEqualTo(1000);
+        assertThat(economy.getCash(target.getUniqueId())).isZero();
+        assertThat(economy.getCash(sender.getUniqueId(), "gems")).isEqualTo(1000);
+        assertThat(economy.getCash(target.getUniqueId(), "gems")).isZero();
     }
 
-    @Nested
-    @DisplayName("an unknown currency is refused (#13)")
-    class UnknownCurrency {
+    @ParameterizedTest
+    @CsvSource({"coins, 500, '', '$500.00'", "gems, 300, ' gems', 'G300.00'"})
+    void bothFormsReportTheAmountTransferredWithoutTax(String currency, int amount, String suffix,
+                                                       String formatted, ServerMock server) {
+        assertThat(economy.setCash(sender.getUniqueId(), 1000, currency)).isTrue();
+        assertThat(economy.setCash(target.getUniqueId(), 0, currency)).isTrue();
 
-        @Test
-        @DisplayName("/pay <player> <amount> <unknown currency> says the currency does not exist and moves nothing")
-        void refusesAnUnknownCurrency() {
-            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-                bukkit.when(() -> Bukkit.getPlayer("Bob")).thenReturn(target);
+        dispatch(server, target.getName() + " " + amount + suffix);
 
-                command.onPayWithCurrency(sender, "Bob", "100", "rubies");
+        assertReply("economy.pay.sent", Arg.component("amount", Component.text(formatted)), Arg.string("player", target.getName()));
+        new MessageAssertions(messages).assertMessage(target, messages.key("economy.pay.received"),
+                Arg.string("player", sender.getName()), Arg.component("amount", Component.text(formatted)));
+        assertThat(target.nextComponentMessage()).isNull();
+        assertThat(economy.getCash(sender.getUniqueId(), currency)).isEqualTo(1000 - amount);
+        assertThat(economy.getCash(target.getUniqueId(), currency)).isEqualTo(amount);
+    }
 
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(sender).sendMessage(captor.capture());
-                assertThat(captor.getValue()).contains(CatalogueText.text("zh", "economy.error.currency_not_found"));
-                verify(economyService, never()).transfer(any(), any(), anyDouble(), anyString());
-                verify(target, never()).sendMessage(anyString());
-            }
-        }
+    @ParameterizedTest
+    @CsvSource({"coins, ''", "gems, ' gems'"})
+    void bothFormsRefuseUnaffordableTransfers(String currency, String suffix, ServerMock server) {
+        assertThat(economy.setCash(sender.getUniqueId(), 1000, currency)).isTrue();
+        assertThat(economy.setCash(target.getUniqueId(), 0, currency)).isTrue();
+
+        dispatch(server, target.getName() + " 999999" + suffix);
+
+        assertReply("economy.error.insufficient_balance");
+        assertThat(target.nextComponentMessage()).isNull();
+        assertThat(economy.getCash(sender.getUniqueId(), currency)).isEqualTo(1000);
+        assertThat(economy.getCash(target.getUniqueId(), currency)).isZero();
+    }
+
+    @Test
+    void helpListsBothCommandForms() {
+        command.handleHelp(sender);
+
+        var assertion = new MessageAssertions(messages);
+        assertion.assertMessage(sender, messages.key("economy.help.header.pay"));
+        assertion.assertMessage(sender, messages.key("economy.help.usage"),
+                Arg.string("command", "/pay <player> <amount>"),
+                Arg.text("description", Text.of(messages.key("economy.help.pay"))));
+        assertReply("economy.help.usage", Arg.string("command", "/pay <player> <amount> <currency>"),
+                Arg.text("description", Text.of(messages.key("economy.help.pay_currency"))));
+    }
+
+    private void dispatch(ServerMock server, String arguments) {
+        assertThat(server.dispatchCommand(sender, "pay " + arguments)).isTrue();
+    }
+
+    private void assertReply(String key, Arg... arguments) {
+        new MessageAssertions(messages).assertMessage(sender, messages.key(key), arguments);
+        assertThat(sender.nextComponentMessage()).isNull();
     }
 }

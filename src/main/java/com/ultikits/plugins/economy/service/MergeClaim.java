@@ -1,5 +1,8 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.entities.WhereCondition;
@@ -105,6 +108,7 @@ public final class MergeClaim {
     };
 
     private final UltiToolsPlugin plugin;
+    private final Messages messages;
     private final Supplier<DataOperator<WalletMergeClaimEntity>> store;
     private final Timing timing;
     private final String owner = UUID.randomUUID().toString();
@@ -122,8 +126,18 @@ public final class MergeClaim {
         this(plugin, store, SYSTEM_TIMING);
     }
 
+    public MergeClaim(UltiToolsPlugin plugin, Supplier<DataOperator<WalletMergeClaimEntity>> store, Messages messages) {
+        this(plugin, store, SYSTEM_TIMING, messages);
+    }
+
     MergeClaim(UltiToolsPlugin plugin, Supplier<DataOperator<WalletMergeClaimEntity>> store, Timing timing) {
+        this(plugin, store, timing, EconomyText.messagesFor(plugin));
+    }
+
+    private MergeClaim(UltiToolsPlugin plugin, Supplier<DataOperator<WalletMergeClaimEntity>> store,
+                       Timing timing, Messages messages) {
         this.plugin = plugin;
+        this.messages = messages;
         this.store = store;
         this.timing = timing;
     }
@@ -191,13 +205,13 @@ public final class MergeClaim {
             vanished = 0;
             if (owner.equals(held.getClaimOwner())) {
                 if (waited && !tookOver) {
-                    plugin.getLogger().info(plugin.i18n("economy.log.wallet_merge.claim_wait_over"));
+                    plugin.getLogger().info(EconomyText.plain(messages, "economy.log.wallet_merge.claim_wait_over"));
                 }
                 lastBeat = timing.millis();
                 return;
             }
             if (held.getClaimOwner() == null || held.getHeartbeat() == null) {
-                throw new IllegalStateException(plugin.i18n("economy.log.wallet_merge.claim_malformed"));
+                throw new IllegalStateException(EconomyText.plain(messages, "economy.log.wallet_merge.claim_malformed"));
             }
             long now = timing.millis();
             if (!seen || !held.getClaimOwner().equals(seenOwner) || !held.getHeartbeat().equals(seenBeat)) {
@@ -206,8 +220,7 @@ public final class MergeClaim {
                 seenBeat = held.getHeartbeat();
                 seenSince = now;
             } else if (now - seenSince >= STALE_MILLIS) {
-                plugin.getLogger().warn(String.format(plugin.i18n("economy.log.wallet_merge.claim_stale"),
-                        String.valueOf(held.getClaimedAt()), STALE_MILLIS / 1000L));
+                plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.claim_stale", Arg.string("start", String.valueOf(held.getClaimedAt())), Arg.string("seconds", String.valueOf(STALE_MILLIS / 1000L))));
                 // Only the exact claim seen: never one another waiting server has taken meanwhile.
                 claims.del(exactly(seenOwner, seenBeat));
                 flushAndGc();
@@ -216,8 +229,7 @@ public final class MergeClaim {
                 continue;
             }
             if (!waited || now - lastWaitLog >= WAIT_LOG_MILLIS) {
-                plugin.getLogger().info(String.format(plugin.i18n("economy.log.wallet_merge.claim_waiting"),
-                        String.valueOf(held.getClaimedAt())));
+                plugin.getLogger().info(EconomyText.plain(messages, "economy.log.wallet_merge.claim_waiting", Arg.string("start", String.valueOf(held.getClaimedAt()))));
                 lastWaitLog = now;
                 waited = true;
             }
@@ -248,7 +260,7 @@ public final class MergeClaim {
     void verify() {
         WalletMergeClaimEntity held = claims.getById(CLAIM_ID);
         if (held == null || !owner.equals(held.getClaimOwner())) {
-            throw new IllegalStateException(plugin.i18n("economy.log.wallet_merge.claim_lost"));
+            throw new IllegalStateException(EconomyText.plain(messages, "economy.log.wallet_merge.claim_lost"));
         }
     }
 
@@ -258,8 +270,7 @@ public final class MergeClaim {
             claims.del(where("id", CLAIM_ID), where("claim_owner", owner));
             flushAndGc();
         } catch (RuntimeException e) {
-            plugin.getLogger().warn(String.format(plugin.i18n("economy.log.wallet_merge.claim_release_failed"),
-                    String.valueOf(e.getMessage()), STALE_MILLIS / 1000L));
+            plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.wallet_merge.claim_release_failed", Arg.string("reason", String.valueOf(e.getMessage())), Arg.string("seconds", String.valueOf(STALE_MILLIS / 1000L))));
         }
     }
 
@@ -278,8 +289,7 @@ public final class MergeClaim {
     }
 
     private void logFailure(Exception e) {
-        plugin.getLogger().error(String.format(
-                plugin.i18n("economy.log.wallet_merge.failed"), String.valueOf(e.getMessage())));
+        plugin.getLogger().error(EconomyText.plain(messages, "economy.log.wallet_merge.failed", Arg.string("reason", String.valueOf(e.getMessage()))));
     }
 
     /** Conditions matching only the claim row with this holder and this heartbeat. */

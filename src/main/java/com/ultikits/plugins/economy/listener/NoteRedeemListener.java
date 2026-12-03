@@ -1,11 +1,14 @@
 package com.ultikits.plugins.economy.listener;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.factory.MoneyNoteFactory;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.EventListener;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -20,26 +23,17 @@ public class NoteRedeemListener implements Listener {
     private EconomyService economyService;
     private MoneyNoteFactory noteFactory;
 
+    private final Messages messages;
+
     public NoteRedeemListener(UltiToolsPlugin plugin, EconomyService economyService) {
+        this(plugin, economyService, EconomyText.messagesFor(plugin));
+    }
+
+    public NoteRedeemListener(UltiToolsPlugin plugin, EconomyService economyService, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.noteFactory = ((UltiEconomy) plugin).getMoneyNoteFactory();
-    }
-
-    @SuppressWarnings("all")
-    static NoteRedeemListener createForTest(UltiToolsPlugin plugin, EconomyService economyService, MoneyNoteFactory noteFactory) {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            NoteRedeemListener listener = (NoteRedeemListener) unsafe.allocateInstance(NoteRedeemListener.class);
-            listener.plugin = plugin;
-            listener.economyService = economyService;
-            listener.noteFactory = noteFactory;
-            return listener;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     @EventHandler
@@ -58,7 +52,7 @@ public class NoteRedeemListener implements Listener {
         double value = noteFactory.getNoteValue(held);
         String currencyId = noteFactory.getNoteCurrency(held);
         if (!currencyId.equals(economyService.getPrimaryCurrencyId()) && !isConfigured(currencyId)) {
-            refuseRemovedCurrency(plugin, player, value, currencyId);
+            refuseRemovedCurrency(plugin, messages, player, value, currencyId);
             event.setCancelled(true);
             return;
         }
@@ -77,12 +71,11 @@ public class NoteRedeemListener implements Listener {
                 player.getInventory().setItemInMainHand(null);
             }
             String formatted = economyService.formatAmount(value, currencyId);
-            player.sendMessage(ChatColor.GREEN + String.format(
-                    plugin.i18n("economy.note.redeemed"), formatted));
+            EconomyText.send(messages, player, "economy.note.redeemed", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
             // Failed credits keep the note, whether busy or refused for another reason (#45).
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy()
-                    ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.operation_failed")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy()
+                    ? "economy.error.busy" : "economy.error.operation_failed");
         }
 
         event.setCancelled(true);
@@ -107,8 +100,11 @@ public class NoteRedeemListener implements Listener {
      * @param currencyId the note's currency, no longer configured
      */
     public static void refuseRemovedCurrency(UltiToolsPlugin plugin, Player player, double value, String currencyId) {
-        player.sendMessage(ChatColor.RED + String.format(plugin.i18n("economy.note.currency_removed"), currencyId));
-        plugin.getLogger().warn(String.format(plugin.i18n("economy.log.note_currency_removed"),
-                player.getName(), String.valueOf(value), currencyId));
+        refuseRemovedCurrency(plugin, EconomyText.messagesFor(plugin), player, value, currencyId);
+    }
+
+    public static void refuseRemovedCurrency(UltiToolsPlugin plugin, Messages messages, Player player, double value, String currencyId) {
+        EconomyText.send(messages, player, "economy.note.currency_removed", Arg.string("currency", String.valueOf(currencyId)));
+        plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.note_currency_removed", Arg.string("player", String.valueOf(player.getName())), Arg.string("amount", String.valueOf(value)), Arg.string("currency", String.valueOf(currencyId))));
     }
 }

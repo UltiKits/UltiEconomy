@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
  * as written and the default, at load and after every reload.
  */
 @DisplayName("tax.transaction-tax.rate out of range falls back to its default with a warning")
-class TransactionTaxRateRangeTest {
+class TransactionTaxRateRangeTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private EconomyConfig config;
     private PluginLogger logger;
@@ -52,10 +52,10 @@ class TransactionTaxRateRangeTest {
         config = new EconomyConfig();
         logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(config);
         SimpleContainer context = mock(SimpleContainer.class);
         when(plugin.getContext()).thenReturn(context);
+        CatalogueText.bind(plugin, "en");
         when(context.getBean(EconomyService.class)).thenReturn(mock(EconomyService.class));
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(
                 new StringReader("currencies:\n  coins:\n    primary: true\n"))));

@@ -1,6 +1,9 @@
 package com.ultikits.plugins.economy.config;
 
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 
 /**
@@ -44,16 +47,16 @@ public final class RemovedConfigKeys {
      * Why one removed key went, from the language file. Each removed key names its own case, so a key
      * added to {@link #REMOVED} without one fails loudly instead of borrowing another key's reason.
      */
-    private static String reasonFor(String removedKey, UltiToolsPlugin plugin) {
+    private static Text reasonFor(String removedKey, Messages messages) {
         switch (removedKey) {
             // tax.wealth-tax.* (UltiKits/UltiEconomy#27)
             case "tax.wealth-tax.enabled":
             case "tax.wealth-tax.interval":
             case "tax.wealth-tax.exempt-permission":
-                return plugin.i18n("economy.warn.removed_key_reason.wealth_tax");
+                return Text.of(messages.key("economy.warn.removed_key_reason.wealth_tax"));
             // leaderboard.display-count (UltiKits/UltiEconomy#36)
             case "leaderboard.display-count":
-                return plugin.i18n("economy.warn.removed_key_reason.display_count");
+                return Text.of(messages.key("economy.warn.removed_key_reason.display_count"));
             default:
                 throw new IllegalStateException("No reason recorded for removed key " + removedKey);
         }
@@ -71,17 +74,16 @@ public final class RemovedConfigKeys {
      * @param config the module's configuration, after the framework has loaded it; may be null, in which
      *               case nothing is reported
      * @param logger the module's logger; may be null, in which case nothing is reported
-     * @param plugin the module, for its catalogue; may be null, in which case nothing is reported
+     * @param messages the module catalogue; may be null, in which case nothing is reported
      */
-    public static void warnIfStillPresent(EconomyConfig config, PluginLogger logger, UltiToolsPlugin plugin) {
-        if (config == null || logger == null || plugin == null) {
+    public static void warnIfStillPresent(EconomyConfig config, PluginLogger logger, Messages messages) {
+        if (config == null || logger == null || messages == null) {
             return;
         }
         String file = config.getConfigFilePath();
         for (String removed : REMOVED) {
             if (config.isPresentInFile(removed)) {
-                logger.warn(String.format(plugin.i18n("economy.warn.removed_key"), removed, file,
-                        reasonFor(removed, plugin)));
+                logger.warn(EconomyText.plain(messages, "economy.warn.removed_key", Arg.string("setting", String.valueOf(removed)), Arg.string("file", String.valueOf(file)), Arg.text("reason", reasonFor(removed, messages))));
             }
         }
     }

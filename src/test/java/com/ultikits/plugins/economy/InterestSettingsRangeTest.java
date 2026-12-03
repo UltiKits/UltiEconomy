@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
  * load and again after every reload (UltiKits/UltiEconomy#29).
  */
 @DisplayName("interest.rate and interest.max-interest out of range fall back to their defaults with a warning (#29)")
-class InterestSettingsRangeTest {
+class InterestSettingsRangeTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private EconomyConfig config;
     private PluginLogger logger;
@@ -50,10 +50,10 @@ class InterestSettingsRangeTest {
         config = new EconomyConfig();
         logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(config);
         SimpleContainer context = mock(SimpleContainer.class);
         when(plugin.getContext()).thenReturn(context);
+        CatalogueText.bind(plugin, "en");
         when(context.getBean(EconomyService.class)).thenReturn(mock(EconomyService.class));
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(
                 new StringReader("currencies:\n  coins:\n    primary: true\n"))));

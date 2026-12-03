@@ -1,9 +1,10 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import org.bukkit.ChatColor;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.command.CommandSender;
 
 /**
@@ -23,14 +24,15 @@ final class CurrencyArguments {
      * sender typed (UltiKits/UltiEconomy#13).
      *
      * @param plugin the module
+     * @param messages the module catalogue
      * @param sender who typed the command
      * @param rawId  the identifier as typed
      * @return the currency, or {@code null} after the refusal was sent
      */
-    static CurrencyDefinition resolveOrRefuse(UltiToolsPlugin plugin, CommandSender sender, String rawId) {
+    static CurrencyDefinition resolveOrRefuse(UltiToolsPlugin plugin, Messages messages, CommandSender sender, String rawId) {
         CurrencyDefinition currency = ((UltiEconomy) plugin).getCurrencyManager().resolve(rawId);
         if (currency == null) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.currency_not_found"));
+            EconomyText.send(messages, sender, "economy.error.currency_not_found");
         }
         return currency;
     }

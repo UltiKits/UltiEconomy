@@ -1,20 +1,23 @@
 package com.ultikits.plugins.economy.i18n;
 
+import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.i18n.UltiEconomyLanguageCatalogueTest.Catalogue;
-import com.ultikits.ultitools.entities.Language;
-
-import org.mockito.stubbing.Answer;
+import com.ultikits.ultitools.UltiTools;
+import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.context.SimpleContainer;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 
 /**
- * Test support: answers the module's {@code i18n} from the catalogues this module really ships.
- * <p>
- * The catalogues are read exactly as the language guard reads them
- * ({@link UltiEconomyLanguageCatalogueTest#loadModuleCatalogues()}: the framework's own {@link Language},
- * from the module's code source), so a test that uses this sees the text an operator sees, in the
- * language it names, and a key missing from that catalogue renders as the key itself, as it does on
- * a server.
+ * Test support for reading the shipped message definitions.
  */
 public final class CatalogueText {
 
@@ -39,14 +42,34 @@ public final class CatalogueText {
     public static String text(String code, String key) {
         String text = entries(code).get(key);
         if (text == null) {
-            throw new AssertionError("lang/" + code + " has no key " + key);
+            throw new AssertionError("messages/" + code + ".yml has no key " + key);
         }
-        return text;
+        var matcher = Pattern.compile("(?<!\\\\)<([a-z][a-z0-9_]*)>").matcher(text);
+        var template = matcher.replaceAll(match -> TagResolver.standard().has(match.group(1)) ? match.group() : "%s");
+        var parsed = MiniMessage.miniMessage().deserialize(template);
+        return PlainTextComponentSerializer.plainText().serialize(parsed);
     }
 
-    /** A Mockito answer for {@code i18n(key)} (or {@code i18n(code, key)}) backed by {@code code}'s catalogue. */
-    public static Answer<String> answer(String code) {
-        final Language language = new Language(entries(code));
-        return inv -> language.getLocalizedText(inv.<String>getArgument(inv.getArguments().length - 1));
+    public static void bind(UltiToolsPlugin stub, String code) {
+        UltiTools.getInstance().getConfig().set("fallback-language", code);
+        var messages = UltiEconomy.getPluginManager().getPluginList().stream()
+                .filter(UltiEconomy.class::isInstance).findFirst().orElseThrow()
+                .getContext().getBean(Messages.class);
+        var context = stub.getContext();
+        if (context == null) {
+            context = mock(SimpleContainer.class);
+            lenient().when(stub.getContext()).thenReturn(context);
+        }
+        lenient().when(context.getBean(Messages.class)).thenReturn(messages);
+        if (stub instanceof UltiEconomy) {
+            try {
+                var field = UltiEconomy.class.getDeclaredField("messages");
+                field.setAccessible(true);
+                field.set(stub, messages);
+            } catch (ReflectiveOperationException exception) {
+                throw new AssertionError("Cannot supply messages to the legacy test fixture", exception);
+            }
+        }
     }
+
 }

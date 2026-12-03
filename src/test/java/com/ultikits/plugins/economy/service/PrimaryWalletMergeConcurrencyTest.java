@@ -52,7 +52,7 @@ import static org.mockito.Mockito.mock;
  * an auto-committed statement, durable and visible to the other servers when it returns).
  */
 @DisplayName("UltiKits/UltiEconomy#25: several servers starting at once on one database merge each wallet once")
-class PrimaryWalletMergeConcurrencyTest {
+class PrimaryWalletMergeConcurrencyTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     /** Interleavings per server count; `-Dultieconomy.mergeSeeds=N` explores more. */
     private static final int SEEDS = Integer.getInteger("ultieconomy.mergeSeeds", 300);
@@ -145,7 +145,7 @@ class PrimaryWalletMergeConcurrencyTest {
 
     private static UltiToolsPlugin plugin() {
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
+        CatalogueText.bind(plugin, "en");
         lenient().when(plugin.getLogger()).thenReturn(mock(PluginLogger.class));
         return plugin;
     }

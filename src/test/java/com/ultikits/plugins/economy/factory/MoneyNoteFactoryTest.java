@@ -1,227 +1,77 @@
 package com.ultikits.plugins.economy.factory;
 
-import static org.mockito.ArgumentMatchers.anyString;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.plugins.economy.i18n.CatalogueText;
+import com.ultikits.plugins.economy.UltiEconomy;
+import com.ultikits.plugins.economy.testsupport.LiveEconomy;
+import com.ultikits.ultitools.annotations.Autowired;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.Plugin;
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-@DisplayName("MoneyNoteFactory")
-@ExtendWith(MockitoExtension.class)
-class MoneyNoteFactoryTest {
+class MoneyNoteFactoryTest extends LiveEconomy {
+    @Autowired
+    private UltiEconomy module;
 
-    @Mock private Plugin plugin;
-    @Mock private ItemStack itemStack;
-    @Mock private ItemMeta itemMeta;
-    @Mock private UltiToolsPlugin module;
-    @Mock private PersistentDataContainer pdc;
-
-    private MoneyNoteFactory factory;
-
-    /** The zh text for {@code key}, or a marker naming the missing key so a failure shows what was set. */
-    private static String zh(String key) {
-        String text = CatalogueText.entries("zh").get(key);
-        return text == null ? "<lang/zh.json has no " + key + ">" : text;
-    }
-    private Map<NamespacedKey, Object> pdcStore;
-
-    private static final UUID CREATOR_UUID = UUID.fromString("550e8400-e29b-41d4-a716-446655440001");
-
-    @BeforeEach
-    void setUp() {
-        lenient().when(plugin.getName()).thenReturn("UltiTools");
-        // Paper 1.21's Plugin extends net.kyori.adventure.key.Namespaced, whose abstract
-        // namespace() backs NamespacedKey(Plugin, String) as of paper-api 1.21.11 (the old
-        // spigot-api constructor derived the namespace from getName() instead). Mockito's
-        // default answer for this unstubbed method is null, which fails NamespacedKey's own
-        // validate() with an NPE before any assertion runs.
-        lenient().when(plugin.namespace()).thenReturn("ultitools");
-        // The note's name and lore come from the module's catalogue; answer from the real zh one.
-        lenient().when(module.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-        factory = new MoneyNoteFactory(plugin, module);
-
-        pdcStore = new HashMap<>();
-        lenient().doAnswer(inv -> {
-            pdcStore.put(inv.getArgument(0), inv.getArgument(2));
-            return null;
-        }).when(pdc).set(any(NamespacedKey.class), any(), any());
-
-        lenient().when(pdc.get(any(NamespacedKey.class), any()))
-                .thenAnswer(inv -> pdcStore.get(inv.getArgument(0)));
-        lenient().when(pdc.has(any(NamespacedKey.class), any()))
-                .thenAnswer(inv -> pdcStore.containsKey(inv.getArgument(0)));
-
-        lenient().when(itemMeta.getPersistentDataContainer()).thenReturn(pdc);
-        lenient().when(itemStack.getItemMeta()).thenReturn(itemMeta);
-    }
-
-    @Nested
-    @DisplayName("applyNoteData")
-    class ApplyNoteDataTests {
-
-        @Test
-        @DisplayName("stores currency, value, creator, and timestamp in PDC")
-        void storesDataInPdc() {
-            factory.applyNoteData(itemMeta, "coins", 500.0, CREATOR_UUID, "TestPlayer");
-
-            NamespacedKey currencyKey = new NamespacedKey(plugin, "note_currency");
-            NamespacedKey valueKey = new NamespacedKey(plugin, "note_value");
-            NamespacedKey creatorKey = new NamespacedKey(plugin, "note_creator");
-            NamespacedKey createdAtKey = new NamespacedKey(plugin, "note_created_at");
-
-            assertThat(pdcStore.get(currencyKey)).isEqualTo("coins");
-            assertThat(pdcStore.get(valueKey)).isEqualTo(500.0);
-            assertThat(pdcStore.get(creatorKey)).isEqualTo(CREATOR_UUID.toString());
-            assertThat(pdcStore.get(createdAtKey)).isInstanceOf(Long.class);
-        }
-
-        @SuppressWarnings("unchecked")
-        @Test
-        @DisplayName("sets display name with amount")
-        void setsDisplayName() {
-            factory.applyNoteData(itemMeta, "coins", 500.0, CREATOR_UUID, "TestPlayer");
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(itemMeta).setDisplayName(captor.capture());
-            assertThat(captor.getValue()).contains("500");
-        }
-
-        @Test
-        @DisplayName("the note's name is in the server's language")
-        void displayNameFollowsTheLanguage() {
-            factory.applyNoteData(itemMeta, "coins", 500.0, CREATOR_UUID, "TestPlayer");
-
-            verify(itemMeta).setDisplayName(org.bukkit.ChatColor.GOLD
-                    + String.format(zh("economy.note.item_name"), "500.00", "coins"));
-        }
-
-        @Test
-        @DisplayName("the note's lore is in the server's language")
-        void loreFollowsTheLanguage() {
-            factory.applyNoteData(itemMeta, "gems", 1000.0, CREATOR_UUID, "TestPlayer");
-
-            verify(itemMeta).setLore(java.util.Arrays.asList(
-                    org.bukkit.ChatColor.GRAY + String.format(zh("economy.note.item_currency"), "gems"),
-                    org.bukkit.ChatColor.GRAY + String.format(zh("economy.note.item_value"), "1000.00"),
-                    org.bukkit.ChatColor.GRAY + String.format(zh("economy.note.item_creator"), "TestPlayer")));
-        }
-
-        @SuppressWarnings("unchecked")
-        @Test
-        @DisplayName("sets lore with currency and value info")
-        void setsLore() {
-            factory.applyNoteData(itemMeta, "gems", 1000.0, CREATOR_UUID, "TestPlayer");
-
-            ArgumentCaptor<List<String>> captor = ArgumentCaptor.forClass(List.class);
-            verify(itemMeta).setLore(captor.capture());
-            List<String> lore = captor.getValue();
-            assertThat(lore).anyMatch(s -> s.contains("1000"));
-            assertThat(lore).anyMatch(s -> s.contains("TestPlayer"));
+    @Test
+    void displaysCurrencyValueAndLiteralCreatorInTheRecipientsLanguage(ServerMock server) {
+        var player = server.addPlayer();
+        var factory = module.getMoneyNoteFactory();
+        for (var locale : new Locale[]{Locale.US, Locale.SIMPLIFIED_CHINESE}) {
+            player.setLocale(locale);
+            boolean english = locale.equals(Locale.US);
+            var note = factory.createNote("gems", 1000, player.getUniqueId(), "Mint<red>", player);
+            assertThat(factory.isMoneyNote(note)).isTrue();
+            assertThat(factory.getNoteValue(note)).isEqualTo(1000);
+            assertThat(factory.getNoteCurrency(note)).isEqualTo("gems");
+            var meta = note.getItemMeta();
+            assertThat(meta.displayName()).isEqualTo(item((english ? "[Money Note]" : "[纸币]") + " 1000.00 gems",
+                    NamedTextColor.GOLD));
+            assertThat(meta.lore()).containsExactly(item((english ? "Currency: " : "货币: ") + "gems", NamedTextColor.GRAY),
+                    item((english ? "Value: " : "面额: ") + "1000.00", NamedTextColor.GRAY),
+                    item((english ? "Created by: " : "创建者: ") + "Mint<red>", NamedTextColor.GRAY));
         }
     }
 
-    @Nested
-    @DisplayName("isMoneyNote")
-    class IsMoneyNoteTests {
-
-        @Test
-        @DisplayName("returns true for valid money note")
-        void validNote() {
-            when(itemStack.getType()).thenReturn(Material.PAPER);
-            pdcStore.put(new NamespacedKey(plugin, "note_value"), 500.0);
-
-            assertThat(factory.isMoneyNote(itemStack)).isTrue();
-        }
-
-        @Test
-        @DisplayName("returns false for null item")
-        void nullItem() {
-            assertThat(factory.isMoneyNote(null)).isFalse();
-        }
-
-        @Test
-        @DisplayName("returns false for non-paper item")
-        void nonPaper() {
-            when(itemStack.getType()).thenReturn(Material.DIAMOND);
-            assertThat(factory.isMoneyNote(itemStack)).isFalse();
-        }
-
-        @Test
-        @DisplayName("returns false for paper without PDC data")
-        void plainPaper() {
-            when(itemStack.getType()).thenReturn(Material.PAPER);
-            assertThat(factory.isMoneyNote(itemStack)).isFalse();
-        }
-
-        @Test
-        @DisplayName("returns false when the item has no ItemMeta at all")
-        void noItemMeta() {
-            when(itemStack.getType()).thenReturn(Material.PAPER);
-            when(itemStack.getItemMeta()).thenReturn(null);
-            assertThat(factory.isMoneyNote(itemStack)).isFalse();
-        }
+    @Test
+    void recognisesTypedPersistentValueNotAnOrdinaryItemOrTitle() {
+        var factory = module.getMoneyNoteFactory();
+        assertThat(factory.isMoneyNote(null)).isFalse();
+        assertThat(factory.isMoneyNote(new ItemStack(Material.STONE))).isFalse();
+        var paper = new ItemStack(Material.PAPER);
+        var key = new NamespacedKey("ultitools", "note_value");
+        paper.editMeta(meta -> {
+            meta.displayName(Component.text("[Money Note] 100 coins"));
+            meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, "100");
+        });
+        assertThat(factory.isMoneyNote(paper)).isFalse();
+        paper.editMeta(meta -> meta.getPersistentDataContainer().remove(key));
+        assertThat(factory.isMoneyNote(paper)).isFalse();
+        assertThat(factory.getNoteValue(paper)).isZero();
+        assertThat(factory.getNoteCurrency(paper)).isEmpty();
     }
 
-    @Nested
-    @DisplayName("Value and currency extraction")
-    class ExtractionTests {
+    @Test
+    void handlesPaperWithNoItemMeta() {
+        var unreadable = mock(ItemStack.class);
+        when(unreadable.getType()).thenReturn(Material.PAPER);
+        var factory = module.getMoneyNoteFactory();
+        assertThat(factory.isMoneyNote(unreadable)).isFalse();
+        assertThat(factory.getNoteValue(unreadable)).isZero();
+        assertThat(factory.getNoteCurrency(unreadable)).isEmpty();
+    }
 
-        @Test
-        @DisplayName("getNoteValue returns stored value")
-        void getsValue() {
-            pdcStore.put(new NamespacedKey(plugin, "note_value"), 750.50);
-            assertThat(factory.getNoteValue(itemStack)).isEqualTo(750.50);
-        }
-
-        @Test
-        @DisplayName("getNoteCurrency returns stored currency")
-        void getsCurrency() {
-            pdcStore.put(new NamespacedKey(plugin, "note_currency"), "gems");
-            assertThat(factory.getNoteCurrency(itemStack)).isEqualTo("gems");
-        }
-
-        @Test
-        @DisplayName("getNoteValue returns 0 when no value stored")
-        void noValue() {
-            assertThat(factory.getNoteValue(itemStack)).isEqualTo(0.0);
-        }
-
-        @Test
-        @DisplayName("getNoteCurrency returns empty string when no currency stored")
-        void noCurrency() {
-            assertThat(factory.getNoteCurrency(itemStack)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("getNoteValue returns 0 when the item has no ItemMeta at all")
-        void getsValueNoItemMeta() {
-            when(itemStack.getItemMeta()).thenReturn(null);
-            assertThat(factory.getNoteValue(itemStack)).isEqualTo(0.0);
-        }
-
-        @Test
-        @DisplayName("getNoteCurrency returns empty string when the item has no ItemMeta at all")
-        void getsCurrencyNoItemMeta() {
-            when(itemStack.getItemMeta()).thenReturn(null);
-            assertThat(factory.getNoteCurrency(itemStack)).isEmpty();
-        }
+    private static Component item(String text, NamedTextColor color) {
+        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
     }
 }

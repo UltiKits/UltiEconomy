@@ -1,5 +1,9 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.plugins.economy.service.TransferReceipt;
@@ -7,7 +11,6 @@ import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.*;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -21,7 +24,14 @@ public class PayCommand extends BaseCommandExecutor {
     private final UltiToolsPlugin plugin;
     private final EconomyService economyService;
 
+    private final Messages messages;
+
     public PayCommand(UltiToolsPlugin plugin, EconomyService economyService) {
+        this(plugin, economyService, EconomyText.messagesFor(plugin));
+    }
+
+    public PayCommand(UltiToolsPlugin plugin, EconomyService economyService, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
     }
@@ -37,23 +47,23 @@ public class PayCommand extends BaseCommandExecutor {
         try {
             amount = Double.parseDouble(amountStr);
         } catch (NumberFormatException e) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, sender, "economy.error.invalid_amount");
             return;
         }
 
         if (amount <= 0) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+            EconomyText.send(messages, sender, "economy.error.amount_not_positive");
             return;
         }
 
         Player target = Bukkit.getPlayer(targetName);
         if (target == null) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.player_not_found"));
+            EconomyText.send(messages, sender, "economy.error.player_not_found");
             return;
         }
 
         if (target.getUniqueId().equals(sender.getUniqueId())) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.pay.self"));
+            EconomyText.send(messages, sender, "economy.pay.self");
             return;
         }
 
@@ -62,14 +72,12 @@ public class PayCommand extends BaseCommandExecutor {
             // Both lines name what the receiver was credited, after any transaction tax
             // (UltiKits/UltiEconomy#18).
             String formatted = economyService.formatAmount(receipt.getCredited());
-            sender.sendMessage(ChatColor.GREEN + String.format(
-                    plugin.i18n("economy.pay.sent"), formatted, target.getName()));
-            target.sendMessage(ChatColor.GREEN + String.format(
-                    plugin.i18n("economy.pay.received"), sender.getName(), formatted));
+            EconomyText.send(messages, sender, "economy.pay.sent", Arg.component("amount", LegacyConfigText.text(formatted)), Arg.string("player", String.valueOf(target.getName())));
+            EconomyText.send(messages, target, "economy.pay.received", Arg.string("player", String.valueOf(sender.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            sender.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy()
-                    ? plugin.i18n("economy.error.busy") : receipt.isCreditFailed()
-                    ? plugin.i18n("economy.error.operation_failed") : plugin.i18n("economy.error.insufficient_balance")));
+            EconomyText.send(messages, sender, economyService.isLastChangeBusy()
+                    ? "economy.error.busy" : receipt.isCreditFailed()
+                    ? "economy.error.operation_failed" : "economy.error.insufficient_balance");
         }
     }
 
@@ -85,16 +93,16 @@ public class PayCommand extends BaseCommandExecutor {
         try {
             amount = Double.parseDouble(amountStr);
         } catch (NumberFormatException e) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, sender, "economy.error.invalid_amount");
             return;
         }
 
         if (amount <= 0) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+            EconomyText.send(messages, sender, "economy.error.amount_not_positive");
             return;
         }
 
-        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, sender, currencyId);
+        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, sender, currencyId);
         if (currency == null) {
             return;
         }
@@ -102,12 +110,12 @@ public class PayCommand extends BaseCommandExecutor {
 
         Player target = Bukkit.getPlayer(targetName);
         if (target == null) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.error.player_not_found"));
+            EconomyText.send(messages, sender, "economy.error.player_not_found");
             return;
         }
 
         if (target.getUniqueId().equals(sender.getUniqueId())) {
-            sender.sendMessage(ChatColor.RED + plugin.i18n("economy.pay.self"));
+            EconomyText.send(messages, sender, "economy.pay.self");
             return;
         }
 
@@ -115,21 +123,19 @@ public class PayCommand extends BaseCommandExecutor {
                 sender.getUniqueId(), target.getUniqueId(), amount, resolvedId);
         if (receipt.isSuccess()) {
             String formatted = economyService.formatAmount(receipt.getCredited(), resolvedId);
-            sender.sendMessage(ChatColor.GREEN + String.format(
-                    plugin.i18n("economy.pay.sent"), formatted, target.getName()));
-            target.sendMessage(ChatColor.GREEN + String.format(
-                    plugin.i18n("economy.pay.received"), sender.getName(), formatted));
+            EconomyText.send(messages, sender, "economy.pay.sent", Arg.component("amount", LegacyConfigText.text(formatted)), Arg.string("player", String.valueOf(target.getName())));
+            EconomyText.send(messages, target, "economy.pay.received", Arg.string("player", String.valueOf(sender.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            sender.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy()
-                    ? plugin.i18n("economy.error.busy") : receipt.isCreditFailed()
-                    ? plugin.i18n("economy.error.operation_failed") : plugin.i18n("economy.error.insufficient_balance")));
+            EconomyText.send(messages, sender, economyService.isLastChangeBusy()
+                    ? "economy.error.busy" : receipt.isCreditFailed()
+                    ? "economy.error.operation_failed" : "economy.error.insufficient_balance");
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.help.header.pay") + " ===");
-        sender.sendMessage(ChatColor.YELLOW + "/pay <player> <amount>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.pay"));
-        sender.sendMessage(ChatColor.YELLOW + "/pay <player> <amount> <currency>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.pay_currency"));
+        EconomyText.send(messages, sender, "economy.help.header.pay");
+        EconomyText.usage(messages, sender, "/pay <player> <amount>", "economy.help.pay");
+        EconomyText.usage(messages, sender, "/pay <player> <amount> <currency>", "economy.help.pay_currency");
     }
 }
