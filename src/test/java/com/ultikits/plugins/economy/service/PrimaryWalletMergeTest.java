@@ -29,7 +29,7 @@ import static org.mockito.Mockito.mockingDetails;
  * the next start produces the same balances: never more, never less.
  */
 @DisplayName("UltiKits/UltiEconomy#25: merging the second primary-currency wallet once")
-class PrimaryWalletMergeTest {
+class PrimaryWalletMergeTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000b");

@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
  * once; a holder that lost its claim stops; a storage that refuses the claim refuses the module.
  */
 @DisplayName("UltiKits/UltiEconomy#25: the wallet-merge claim")
-class MergeClaimTest {
+class MergeClaimTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000b");

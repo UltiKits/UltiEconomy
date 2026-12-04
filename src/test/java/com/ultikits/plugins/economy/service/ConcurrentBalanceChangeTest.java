@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.entity.TreasuryEntity;
@@ -40,7 +41,7 @@ import static org.mockito.Mockito.mockStatic;
  * applied"; before the fix, A's write overwrote B's change.
  */
 @DisplayName("UltiEconomy#41: two servers changing the same balance at once lose neither change")
-class ConcurrentBalanceChangeTest {
+class ConcurrentBalanceChangeTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000b");
@@ -58,7 +59,7 @@ class ConcurrentBalanceChangeTest {
 
     /** Server A on the world's store; server B is the world's own service. */
     private static EconomyServiceImpl serverA(EconomyTestWorld world, Runnable racer) {
-        return EconomyServiceImpl.createForTest(world.plugin,
+        return EconomyFixtures.economy(world.plugin,
                 racing("economy_accounts", world.accounts, racer), world.config,
                 racing("currency_balances", world.balances, racer), world.currencies);
     }
@@ -191,7 +192,7 @@ class ConcurrentBalanceChangeTest {
             world.config.setTaxEnabled(false);
             world.seedAccount(STEVE, "Steve", 1000.0, 0.0);
             world.seedAccount(ALEX, "Alex", 0.0, 0.0);
-            EconomyServiceImpl a = EconomyServiceImpl.createForTest(world.plugin, faultyAt(world, 2, () -> {
+            EconomyServiceImpl a = EconomyFixtures.economy(world.plugin, faultyAt(world, 2, () -> {
                 throw new DataAccessException(ErrorCode.DATA_OPERATION_FAILED, "connection reset");
             }), world.config, world.balances, world.currencies);
 
@@ -208,7 +209,7 @@ class ConcurrentBalanceChangeTest {
             world.config.setTaxEnabled(false);
             world.seedAccount(STEVE, "Steve", 1000.0, 0.0);
             world.seedAccount(ALEX, "Alex", 0.0, 0.0);
-            EconomyServiceImpl a = EconomyServiceImpl.createForTest(world.plugin, faultyAt(world, 2, () -> {
+            EconomyServiceImpl a = EconomyFixtures.economy(world.plugin, faultyAt(world, 2, () -> {
                 world.accounts.delById(world.account(ALEX).getId());
             }), world.config, world.balances, world.currencies);
 
@@ -230,7 +231,7 @@ class ConcurrentBalanceChangeTest {
                     throw new DataAccessException(ErrorCode.DATA_OPERATION_FAILED, "connection reset");
                 }
             });
-            EconomyServiceImpl a = EconomyServiceImpl.createForTest(world.plugin, failing, world.config, world.balances,
+            EconomyServiceImpl a = EconomyFixtures.economy(world.plugin, failing, world.config, world.balances,
                     world.currencies);
 
             assertThat(a.transfer(STEVE, ALEX, 100.0)).isFalse();
@@ -251,7 +252,7 @@ class ConcurrentBalanceChangeTest {
             EconomyTestWorld world = EconomyTestWorld.relational();
             world.config.setInterestRate(0.03);
             world.seedAccount(STEVE, "Steve", 0.0, 10000.0);
-            InterestService a = InterestService.createForTest(world.plugin, world.service, world.config,
+            InterestService a = EconomyFixtures.interest(world.plugin, world.service, world.config,
                     racing("economy_accounts", world.accounts, () -> assertThat(world.service.addBank(STEVE, 1000.0)).isTrue()),
                     world.balances, world.currencies);
 

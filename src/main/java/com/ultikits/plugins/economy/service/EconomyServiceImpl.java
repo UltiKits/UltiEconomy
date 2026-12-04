@@ -1,5 +1,9 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
@@ -33,7 +37,14 @@ public class EconomyServiceImpl implements EconomyService {
     private TaxService taxService;
     private final DecimalFormat decimalFormat = new DecimalFormat("#,##0.00");
 
+    private final Messages messages;
+
     public EconomyServiceImpl(UltiToolsPlugin plugin) {
+        this(plugin, EconomyText.messagesFor(plugin));
+    }
+
+    public EconomyServiceImpl(UltiToolsPlugin plugin, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.dataOperator = plugin.getDataOperator(PlayerAccountEntity.class);
         this.config = plugin.getConfig(EconomyConfig.class);
@@ -42,32 +53,6 @@ public class EconomyServiceImpl implements EconomyService {
         this.taxService = new TaxService(
                 plugin.getConfig(EconomyConfig.class),
                 plugin.getDataOperator(TreasuryEntity.class));
-    }
-
-    @SuppressWarnings("all")
-    static EconomyServiceImpl createForTest(UltiToolsPlugin plugin,
-                                            DataOperator<PlayerAccountEntity> dataOperator,
-                                            EconomyConfig config,
-                                            DataOperator<CurrencyBalanceEntity> currencyDataOperator,
-                                            CurrencyManager currencyManager) {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            EconomyServiceImpl instance = (EconomyServiceImpl) unsafe.allocateInstance(EconomyServiceImpl.class);
-            instance.plugin = plugin;
-            instance.dataOperator = dataOperator;
-            instance.config = config;
-            instance.currencyDataOperator = currencyDataOperator;
-            instance.currencyManager = currencyManager;
-            // Field initializers don't run with allocateInstance
-            java.lang.reflect.Field df = EconomyServiceImpl.class.getDeclaredField("decimalFormat");
-            df.setAccessible(true);
-            df.set(instance, new DecimalFormat("#,##0.00"));
-            return instance;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     public void setTaxService(TaxService taxService) {
@@ -688,7 +673,7 @@ public class EconomyServiceImpl implements EconomyService {
             return credit.get() != null;
         } catch (RuntimeException e) {
             lastChangeBusy.set(false);
-            logWriteFailed(accountRow, String.valueOf(e.getMessage()));
+            logWriteFailed(accountRow, Text.plain(String.valueOf(e.getMessage())));
             return false;
         }
     }
@@ -780,7 +765,7 @@ public class EconomyServiceImpl implements EconomyService {
         for (int attempt = 1; ; attempt++) {
             if (row == null) {
                 if (attempt > 1) {
-                    logWriteFailed(accountRow, plugin.i18n("economy.log.row_gone"));
+                    logWriteFailed(accountRow, Text.of(messages.key("economy.log.row_gone")));
                 }
                 return null;
             }
@@ -800,7 +785,7 @@ public class EconomyServiceImpl implements EconomyService {
                 if (!(e.getCause() instanceof IllegalAccessException)) {
                     throw e;
                 }
-                logWriteFailed(accountRow, e.getCause().getMessage());
+                logWriteFailed(accountRow, Text.plain(String.valueOf(e.getCause().getMessage())));
                 return null;
             }
             if (written) {
@@ -808,7 +793,7 @@ public class EconomyServiceImpl implements EconomyService {
             }
             money.restore(row, cash, bank);
             if (attempt >= MAX_WRITE_ATTEMPTS) {
-                logWriteFailed(accountRow, plugin.i18n("economy.log.write_contended"));
+                logWriteFailed(accountRow, Text.of(messages.key("economy.log.write_contended")));
                 lastChangeBusy.set(true);
                 return null;
             }
@@ -816,10 +801,9 @@ public class EconomyServiceImpl implements EconomyService {
         }
     }
 
-    private void logWriteFailed(boolean accountRow, String reason) {
-        String line = accountRow ? plugin.i18n("economy.log.account_update_failed")
-                : plugin.i18n("economy.log.balance_update_failed");
-        plugin.getLogger().error(String.format(line, reason));
+    private void logWriteFailed(boolean accountRow, Text reason) {
+        String key = accountRow ? "economy.log.account_update_failed" : "economy.log.balance_update_failed";
+        plugin.getLogger().error(EconomyText.plain(messages, key, Arg.text("reason", reason)));
     }
 
     /**
@@ -827,19 +811,20 @@ public class EconomyServiceImpl implements EconomyService {
      * could not take (its row kept changing on every attempt, #41) is logged, not undone.
      */
     private void depositTax(double tax, String currencyId) {
-        String reason = null;
+        Text reason = null;
         try {
             if (!taxService.depositToTreasury(tax, currencyId)) {
-                reason = plugin.i18n("economy.log.write_contended");
+                reason = Text.of(messages.key("economy.log.write_contended"));
             }
         } catch (IllegalAccessException | RuntimeException e) {
             // A storage error here must not turn a completed transfer into an error for its caller,
             // who might then retry it (gate-1 top-up F-E2).
-            reason = String.valueOf(e.getMessage());
+            reason = Text.plain(String.valueOf(e.getMessage()));
         }
         if (reason != null && plugin.getLogger() != null) {
-            plugin.getLogger().error(String.format(plugin.i18n("economy.log.treasury_write_failed"),
-                    String.valueOf(tax), currencyId, reason));
+            plugin.getLogger().error(EconomyText.plain(messages, "economy.log.treasury_write_failed",
+                    Arg.string("amount", String.valueOf(tax)), Arg.string("currency", String.valueOf(currencyId)),
+                    Arg.text("reason", reason)));
         }
     }
 

@@ -20,7 +20,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("VaultEconomyProvider Tests")
-class VaultEconomyProviderTest {
+class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     @Mock private EconomyService economyService;
     @Mock private OfflinePlayer offlinePlayer;
@@ -33,20 +33,20 @@ class VaultEconomyProviderTest {
     @BeforeEach
     void setUp() {
         config = new EconomyConfig();
-        provider = new VaultEconomyProvider(economyService, config, mock(UltiToolsPlugin.class));
+        provider = speaking("en");
         lenient().when(offlinePlayer.getUniqueId()).thenReturn(PLAYER_UUID);
         lenient().when(offlinePlayer.getName()).thenReturn("Steve");
+    }
+
+    private VaultEconomyProvider speaking(String code) {
+        UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
+        CatalogueText.bind(plugin, code);
+        return new VaultEconomyProvider(economyService, config, plugin);
     }
 
     @Nested
     @DisplayName("Error messages follow the language setting: shop plugins show them to players")
     class ErrorMessageLanguageTests {
-
-        private VaultEconomyProvider speaking(String code) {
-            UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-            lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer(code));
-            return new VaultEconomyProvider(economyService, config, plugin);
-        }
 
         private List<String> failures(VaultEconomyProvider p) {
             when(economyService.takeCash(PLAYER_UUID, 50.0)).thenReturn(false);

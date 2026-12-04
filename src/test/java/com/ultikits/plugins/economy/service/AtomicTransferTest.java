@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
@@ -30,7 +31,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /** Real framework JSON transactions, not an in-memory imitation of their commit semantics. */
-class AtomicTransferTest {
+class AtomicTransferTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
     private static final UUID FROM = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID TO = UUID.fromString("00000000-0000-0000-0000-000000000002");
     @TempDir Path directory;
@@ -119,13 +120,13 @@ class AtomicTransferTest {
             accounts = spy(new SimpleJsonDataOperator<>(directory.resolve("accounts").toString(), PlayerAccountEntity.class));
             balances = spy(new SimpleJsonDataOperator<>(directory.resolve("balances").toString(), CurrencyBalanceEntity.class));
             UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-            when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
+            CatalogueText.bind(plugin, "en");
             when(plugin.getLogger()).thenReturn(mock(PluginLogger.class));
             EconomyConfig config = new EconomyConfig();
             config.setTaxEnabled(false);
             CurrencyManager currencies = new CurrencyManager(YamlConfiguration.loadConfiguration(
                     new StringReader(EconomyTestWorld.CURRENCIES_YAML)));
-            service = EconomyServiceImpl.createForTest(plugin, accounts, config, balances, currencies);
+            service = EconomyFixtures.economy(plugin, accounts, config, balances, currencies);
         }
 
         boolean transfer() {

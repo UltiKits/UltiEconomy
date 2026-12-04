@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
  * ({@code EconomyServiceImpl#depositToBank(UUID, double, String)}).
  */
 @DisplayName("UltiEconomy#35: a bank cap outside -1 or above 0 falls back to -1 with a warning")
-class BankMaxBalanceRangeTest {
+class BankMaxBalanceRangeTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final String CURRENCIES = "currencies:\n  coins:\n    primary: true\n";
 
@@ -56,10 +56,10 @@ class BankMaxBalanceRangeTest {
         config = new EconomyConfig();
         logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(config);
         SimpleContainer context = mock(SimpleContainer.class);
         when(plugin.getContext()).thenReturn(context);
+        CatalogueText.bind(plugin, "en");
         when(context.getBean(EconomyService.class)).thenReturn(mock(EconomyService.class));
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(
                 new StringReader(currenciesYaml))));

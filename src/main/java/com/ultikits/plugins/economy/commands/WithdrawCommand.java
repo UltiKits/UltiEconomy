@@ -1,12 +1,15 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -21,7 +24,14 @@ public class WithdrawCommand extends BaseCommandExecutor {
     private final EconomyService economyService;
     private final EconomyConfig config;
 
+    private final Messages messages;
+
     public WithdrawCommand(UltiToolsPlugin plugin, EconomyService economyService, EconomyConfig config) {
+        this(plugin, economyService, config, EconomyText.messagesFor(plugin));
+    }
+
+    public WithdrawCommand(UltiToolsPlugin plugin, EconomyService economyService, EconomyConfig config, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.config = config;
@@ -31,7 +41,7 @@ public class WithdrawCommand extends BaseCommandExecutor {
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void onWithdraw(@CmdSender Player player, @CmdParam("amount") String amountStr) {
         if (!config.isBankEnabled()) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.bank_disabled"));
+            EconomyText.send(messages, player, "economy.error.bank_disabled");
             return;
         }
 
@@ -39,21 +49,21 @@ public class WithdrawCommand extends BaseCommandExecutor {
         try {
             amount = Double.parseDouble(amountStr);
         } catch (NumberFormatException e) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, player, "economy.error.invalid_amount");
             return;
         }
 
         if (amount <= 0) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+            EconomyText.send(messages, player, "economy.error.amount_not_positive");
             return;
         }
 
         boolean success = economyService.withdrawFromBank(player.getUniqueId(), amount);
         if (success) {
             String formatted = economyService.formatAmount(amount);
-            player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.withdraw.success"), formatted));
+            EconomyText.send(messages, player, "economy.withdraw.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.insufficient_bank_balance")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_bank_balance");
         }
     }
 
@@ -68,16 +78,16 @@ public class WithdrawCommand extends BaseCommandExecutor {
         try {
             amount = Double.parseDouble(amountStr);
         } catch (NumberFormatException e) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, player, "economy.error.invalid_amount");
             return;
         }
 
         if (amount <= 0) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+            EconomyText.send(messages, player, "economy.error.amount_not_positive");
             return;
         }
 
-        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, player, currencyId);
+        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, player, currencyId);
         if (currency == null) {
             return;
         }
@@ -86,16 +96,16 @@ public class WithdrawCommand extends BaseCommandExecutor {
         boolean success = economyService.withdrawFromBank(player.getUniqueId(), amount, resolvedId);
         if (success) {
             String formatted = economyService.formatAmount(amount, resolvedId);
-            player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.withdraw.success"), formatted));
+            EconomyText.send(messages, player, "economy.withdraw.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.insufficient_bank_balance")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_bank_balance");
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.help.header.withdraw") + " ===");
-        sender.sendMessage(ChatColor.YELLOW + "/withdraw <amount>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.withdraw"));
-        sender.sendMessage(ChatColor.YELLOW + "/withdraw <amount> <currency>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.withdraw_currency"));
+        EconomyText.send(messages, sender, "economy.help.header.withdraw");
+        EconomyText.usage(messages, sender, "/withdraw <amount>", "economy.help.withdraw");
+        EconomyText.usage(messages, sender, "/withdraw <amount> <currency>", "economy.help.withdraw_currency");
     }
 }

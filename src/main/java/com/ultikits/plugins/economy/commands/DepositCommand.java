@@ -1,12 +1,15 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -21,7 +24,14 @@ public class DepositCommand extends BaseCommandExecutor {
     private final EconomyService economyService;
     private final EconomyConfig config;
 
+    private final Messages messages;
+
     public DepositCommand(UltiToolsPlugin plugin, EconomyService economyService, EconomyConfig config) {
+        this(plugin, economyService, config, EconomyText.messagesFor(plugin));
+    }
+
+    public DepositCommand(UltiToolsPlugin plugin, EconomyService economyService, EconomyConfig config, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.config = config;
@@ -31,7 +41,7 @@ public class DepositCommand extends BaseCommandExecutor {
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void onDeposit(@CmdSender Player player, @CmdParam("amount") String amountStr) {
         if (!config.isBankEnabled()) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.bank_disabled"));
+            EconomyText.send(messages, player, "economy.error.bank_disabled");
             return;
         }
 
@@ -39,36 +49,36 @@ public class DepositCommand extends BaseCommandExecutor {
         try {
             amount = Double.parseDouble(amountStr);
         } catch (NumberFormatException e) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, player, "economy.error.invalid_amount");
             return;
         }
 
         if (amount <= 0) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+            EconomyText.send(messages, player, "economy.error.amount_not_positive");
             return;
         }
 
         if (amount < config.getMinDeposit()) {
             String minFormatted = economyService.formatAmount(config.getMinDeposit());
-            player.sendMessage(ChatColor.RED + String.format(plugin.i18n("economy.deposit.below_minimum"), minFormatted));
+            EconomyText.send(messages, player, "economy.deposit.below_minimum", Arg.component("amount", LegacyConfigText.text(minFormatted)));
             return;
         }
 
         boolean success = economyService.depositToBank(player.getUniqueId(), amount);
         if (success) {
             String formatted = economyService.formatAmount(amount);
-            player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.deposit.success"), formatted));
+            EconomyText.send(messages, player, "economy.deposit.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else if (economyService.isLastChangeBusy()) {
             // Another server kept changing the balance on every attempt (UltiKits/UltiEconomy#41).
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.busy"));
+            EconomyText.send(messages, player, "economy.error.busy");
         } else {
             // Could be insufficient cash or max bank balance exceeded
             double maxBalance = config.getMaxBankBalance();
             double currentBank = economyService.getBank(player.getUniqueId());
             if (maxBalance > 0 && currentBank + amount > maxBalance) {
-                player.sendMessage(ChatColor.RED + plugin.i18n("economy.deposit.bank_full"));
+                EconomyText.send(messages, player, "economy.deposit.bank_full");
             } else {
-                player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.insufficient_balance"));
+                EconomyText.send(messages, player, "economy.error.insufficient_balance");
             }
         }
     }
@@ -84,16 +94,16 @@ public class DepositCommand extends BaseCommandExecutor {
         try {
             amount = Double.parseDouble(amountStr);
         } catch (NumberFormatException e) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, player, "economy.error.invalid_amount");
             return;
         }
 
         if (amount <= 0) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+            EconomyText.send(messages, player, "economy.error.amount_not_positive");
             return;
         }
 
-        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, player, currencyId);
+        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, player, currencyId);
         if (currency == null) {
             return;
         }
@@ -102,16 +112,16 @@ public class DepositCommand extends BaseCommandExecutor {
         boolean success = economyService.depositToBank(player.getUniqueId(), amount, resolvedId);
         if (success) {
             String formatted = economyService.formatAmount(amount, resolvedId);
-            player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.deposit.success"), formatted));
+            EconomyText.send(messages, player, "economy.deposit.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.insufficient_balance")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_balance");
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.help.header.deposit") + " ===");
-        sender.sendMessage(ChatColor.YELLOW + "/deposit <amount>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.deposit"));
-        sender.sendMessage(ChatColor.YELLOW + "/deposit <amount> <currency>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.deposit_currency"));
+        EconomyText.send(messages, sender, "economy.help.header.deposit");
+        EconomyText.usage(messages, sender, "/deposit <amount>", "economy.help.deposit");
+        EconomyText.usage(messages, sender, "/deposit <amount> <currency>", "economy.help.deposit_currency");
     }
 }

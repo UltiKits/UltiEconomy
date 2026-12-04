@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.exceptions.DataAccessException;
@@ -27,7 +28,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("EconomyServiceImpl Tests")
-class EconomyServiceImplTest {
+class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     @Mock private UltiToolsPlugin plugin;
     @Mock private DataOperator<PlayerAccountEntity> dataOperator;
@@ -74,9 +75,9 @@ class EconomyServiceImplTest {
         config = new EconomyConfig();
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(CURRENCIES_YAML));
         currencyManager = new CurrencyManager(yaml);
-        service = EconomyServiceImpl.createForTest(plugin, dataOperator, config, currencyDataOperator, currencyManager);
         // Console lines come from the module's catalogue; answer from the real zh one.
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
+        CatalogueText.bind(plugin, "zh");
+        service = EconomyFixtures.economy(plugin, dataOperator, config, currencyDataOperator, currencyManager);
         // Every balance write is a conditional write, DataOperator#updateIf (UltiKits/UltiEconomy#41, #42): true is
         // "the row still held what was read and was written"; an unstubbed boolean on a mock is false.
         lenient().when(dataOperator.updateIf(any(PlayerAccountEntity.class), any(WhereCondition[].class))).thenReturn(true);
@@ -793,8 +794,6 @@ class EconomyServiceImplTest {
             PlayerAccountEntity account = makeAccount(PLAYER_UUID, "Steve", 1000, 0);
             mockQueryReturns(PLAYER_UUID, account);
             doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "Failed to access entity fields", new IllegalAccessException("test"))).when(dataOperator).updateIf(any(), any(WhereCondition[].class));
-            when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-
             assertThat(service.setCash(PLAYER_UUID, 2000)).isFalse();
             // The operator reads this line in the server's language (zh here).
             verify(logger).error(String.format(zhText("economy.log.account_update_failed"), "test"));
@@ -1205,7 +1204,7 @@ class EconomyServiceImplTest {
             YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(cappedYaml));
             CurrencyManager cappedManager = new CurrencyManager(yaml);
             EconomyServiceImpl cappedService =
-                    EconomyServiceImpl.createForTest(plugin, dataOperator, config, currencyDataOperator, cappedManager);
+                    EconomyFixtures.economy(plugin, dataOperator, config, currencyDataOperator, cappedManager);
 
             CurrencyBalanceEntity balance = CurrencyBalanceEntity.builder()
                     .uuid(PLAYER_UUID.toString()).currencyId("capped").cash(1000.0).bank(900.0).build();
@@ -1227,8 +1226,6 @@ class EconomyServiceImplTest {
                     .uuid(PLAYER_UUID.toString()).currencyId("gems").cash(100.0).bank(0.0).build();
             mockCurrencyQueryReturns(PLAYER_UUID, "gems", balance);
             doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "Failed to access entity fields", new IllegalAccessException("test"))).when(currencyDataOperator).updateIf(any(), any(WhereCondition[].class));
-            when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-
             assertThat(service.setCash(PLAYER_UUID, 500.0, "gems")).isFalse();
             // The operator reads this line in the server's language (zh here).
             verify(logger).error(String.format(zhText("economy.log.balance_update_failed"), "test"));
@@ -1434,7 +1431,6 @@ class EconomyServiceImplTest {
 
     /** The zh text for {@code key}, or a marker naming the missing key. */
     private static String zhText(String key) {
-        String text = CatalogueText.entries("zh").get(key);
-        return text == null ? "<lang/zh.json has no " + key + ">" : text;
+        return CatalogueText.text("zh", key);
     }
 }

@@ -1,7 +1,10 @@
 package com.ultikits.plugins.economy.factory;
 
+import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import org.bukkit.ChatColor;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
@@ -10,40 +13,50 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 public class MoneyNoteFactory {
 
     private final Plugin plugin;
     /** The module, whose language catalogue gives the note its name and lore. */
-    private final UltiToolsPlugin module;
+    private final Messages messages;
 
     public MoneyNoteFactory(Plugin plugin, UltiToolsPlugin module) {
+        this(plugin, EconomyText.messagesFor(module));
+    }
+
+    public MoneyNoteFactory(Plugin plugin, Messages messages) {
         this.plugin = plugin;
-        this.module = module;
+        this.messages = messages;
     }
 
     public ItemStack createNote(String currencyId, double amount, UUID creatorUuid, String creatorName) {
+        return createNote(currencyId, amount, creatorUuid, creatorName, Audience.empty());
+    }
+
+    public ItemStack createNote(String currencyId, double amount, UUID creatorUuid, String creatorName, Audience recipient) {
         ItemStack item = new ItemStack(Material.PAPER, 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            applyNoteData(meta, currencyId, amount, creatorUuid, creatorName);
+            applyNoteData(meta, currencyId, amount, creatorUuid, creatorName, recipient);
             item.setItemMeta(meta);
         }
         return item;
     }
 
-    void applyNoteData(ItemMeta meta, String currencyId, double amount, UUID creatorUuid, String creatorName) {
+    private void applyNoteData(ItemMeta meta, String currencyId, double amount, UUID creatorUuid, String creatorName,
+                               Audience recipient) {
         String formattedAmount = String.format("%.2f", amount);
         // A note is identified by its persistent data below, never by this text, so a note keeps
         // working when the server's language changes after it was made.
-        meta.setDisplayName(ChatColor.GOLD + String.format(module.i18n("economy.note.item_name"),
-                formattedAmount, currencyId));
-        meta.setLore(Arrays.asList(
-                ChatColor.GRAY + String.format(module.i18n("economy.note.item_currency"), currencyId),
-                ChatColor.GRAY + String.format(module.i18n("economy.note.item_value"), formattedAmount),
-                ChatColor.GRAY + String.format(module.i18n("economy.note.item_creator"), creatorName)
+        var currency = Arg.string("currency", currencyId);
+        var value = Arg.string("amount", formattedAmount);
+        meta.displayName(EconomyText.render(messages, recipient, "economy.note.item_name", value, currency));
+        meta.lore(List.of(
+                EconomyText.render(messages, recipient, "economy.note.item_currency", currency),
+                EconomyText.render(messages, recipient, "economy.note.item_value", value),
+                EconomyText.render(messages, recipient, "economy.note.item_creator", Arg.string("player", creatorName))
         ));
 
         PersistentDataContainer pdc = meta.getPersistentDataContainer();

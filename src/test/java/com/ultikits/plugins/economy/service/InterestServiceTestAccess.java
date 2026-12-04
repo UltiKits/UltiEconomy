@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
@@ -30,7 +31,7 @@ public final class InterestServiceTestAccess {
         DataOperator<PlayerAccountEntity> accounts = mock(DataOperator.class);
         DataOperator<CurrencyBalanceEntity> balances = mock(DataOperator.class);
         return Arrays.<Object>asList(
-                InterestService.createForTest(plugin, mock(EconomyService.class), config, accounts, balances, currencies),
-                LeaderboardService.createForTest(config, accounts, balances, currencies));
+                EconomyFixtures.interest(plugin, mock(EconomyService.class), config, accounts, balances, currencies),
+                EconomyFixtures.leaderboard(config, accounts, balances, currencies));
     }
 }

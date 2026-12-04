@@ -5,10 +5,7 @@ import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
 import lombok.Getter;
 import lombok.Setter;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 
 @Getter
 @Setter
@@ -19,7 +16,7 @@ public class EconomyConfig extends AbstractConfigEntity {
     static final String SHIPPED_CURRENCY_NAME = "Coins";
 
     /** The catalogue key of the primary currency's name in the server's language. */
-    static final String CURRENCY_NAME_KEY = "economy.config.currency_name";
+    public static final String CURRENCY_NAME_KEY = "economy.config.currency_name";
 
     /** Declared default of {@code interest.rate}, used while the file's value is outside 0 to 1. */
     static final double DEFAULT_INTEREST_RATE = 0.03;
@@ -34,62 +31,36 @@ public class EconomyConfig extends AbstractConfigEntity {
         super("config/config.yml");
     }
 
-    /**
-     * Writes the primary currency's name in the server's language (maintainer decision 2026-09-25,
-     * UltiKits/UltiEconomy#32): {@code currency-name} is replaced with {@code text}'s current text
-     * when it is still built-in text -- the name an earlier version shipped, or this jar's text for it
-     * in any language -- and differs from the current text. Any other value is the operator's and is
-     * kept. Idempotent. Must run after the module's language is loaded (enable and
-     * {@code onReload()}); the caller saves the file when this returns {@code true}.
-     *
-     * @param text the jar's catalogue for the server's language, as {@code getLocalizedText}
-     * @return whether {@code currency-name} changed
-     */
-    public boolean materializeText(Function<String, String> text) {
-        Map<String, Map<String, String>> jar = ConfigTextDefaults.jarCatalogues(EconomyConfig.class);
-        String newName = ConfigTextDefaults.materialize(EconomyConfig.class, "currencyName", currencyName,
-                ConfigTextDefaults.currentText(text, "", CURRENCY_NAME_KEY),
-                ConfigTextDefaults.tracked(jar, "", CURRENCY_NAME_KEY, SHIPPED_CURRENCY_NAME));
-        if (Objects.equals(newName, currencyName)) {
-            return false;
-        }
-        currencyName = newName;
-        return true;
-    }
-
-    /**
-     * Every text that counts as the primary currency's built-in name: the name an earlier version
-     * shipped, and this jar's text for it in every language.
-     *
-     * @return the built-in names
-     */
     public static Set<String> builtInCurrencyNames() {
-        return ConfigTextDefaults.tracked(ConfigTextDefaults.jarCatalogues(EconomyConfig.class), "",
-                CURRENCY_NAME_KEY, SHIPPED_CURRENCY_NAME);
+        return Set.of(SHIPPED_CURRENCY_NAME, "金币");
     }
 
-    @ConfigEntry(path = "initial-cash", comment = "Initial cash for new players")
+    public boolean usesBuiltInCurrencyName() {
+        return currencyName == null || builtInCurrencyNames().contains(currencyName);
+    }
+
+    @ConfigEntry(path = "initial-cash", comment = "{economy.config.comment.initial_cash}")
     private double initialCash = 1000.0;
 
-    @ConfigEntry(path = "currency-name", comment = "Currency display name")
+    @ConfigEntry(path = "currency-name", comment = "{economy.config.comment.currency_name}")
     private String currencyName = SHIPPED_CURRENCY_NAME;
 
-    @ConfigEntry(path = "currency-symbol", comment = "Currency symbol prefix")
+    @ConfigEntry(path = "currency-symbol", comment = "{economy.config.comment.currency_symbol}")
     private String currencySymbol = "$";
 
-    @ConfigEntry(path = "bank.enabled", comment = "Enable bank feature")
+    @ConfigEntry(path = "bank.enabled", comment = "{economy.config.comment.bank.enabled}")
     private boolean bankEnabled = true;
 
-    @ConfigEntry(path = "bank.min-deposit", comment = "Minimum deposit amount")
+    @ConfigEntry(path = "bank.min-deposit", comment = "{economy.config.comment.bank.min_deposit}")
     private double minDeposit = 100.0;
 
-    @ConfigEntry(path = "bank.max-balance", comment = "Maximum bank balance (-1 = unlimited, otherwise above 0)")
+    @ConfigEntry(path = "bank.max-balance", comment = "{economy.config.comment.bank.max_balance}")
     private double maxBankBalance = DEFAULT_MAX_BANK_BALANCE;
 
-    @ConfigEntry(path = "interest.enabled", comment = "Pay bank interest every interest.interval seconds; read at each payment")
+    @ConfigEntry(path = "interest.enabled", comment = "{economy.config.comment.interest.enabled}")
     private boolean interestEnabled = false;
 
-    @ConfigEntry(path = "interest.rate", comment = "Interest rate per payment")
+    @ConfigEntry(path = "interest.rate", comment = "{economy.config.comment.interest.rate}")
     private double interestRate = DEFAULT_INTEREST_RATE;
 
     /**
@@ -98,32 +69,32 @@ public class EconomyConfig extends AbstractConfigEntity {
      * {@code @Scheduled} (UltiKits/UltiTools-Reborn#531): 1 to 107374182; an invalid value refuses the
      * module at load and is ignored, with a WARNING, at {@code /ul reload}.
      */
-    @ConfigEntry(path = "interest.interval", comment = "Seconds between interest payments (1 to 107374182); /ul reload applies a change without moving the next payment earlier or later than the new interval allows")
+    @ConfigEntry(path = "interest.interval", comment = "{economy.config.comment.interest.interval}")
     private int interestInterval = 1800;
 
-    @ConfigEntry(path = "interest.max-interest", comment = "Max interest per payment")
+    @ConfigEntry(path = "interest.max-interest", comment = "{economy.config.comment.interest.max_interest}")
     private double maxInterest = DEFAULT_MAX_INTEREST;
 
     /**
      * Seconds between leaderboard refreshes; the first runs at load. Bound to
      * {@code LeaderboardService#refreshAll} (UltiKits/UltiTools-Reborn#531): 1 to 107374182.
      */
-    @ConfigEntry(path = "leaderboard.update-interval", comment = "Seconds between leaderboard refreshes (1 to 107374182)")
+    @ConfigEntry(path = "leaderboard.update-interval", comment = "{economy.config.comment.leaderboard.update_interval}")
     private int leaderboardUpdateInterval = 60;
 
     // leaderboard.display-count was deleted in 6.3.0: nothing read it, and each top-N placeholder names
     // its own N (UltiKits/UltiEconomy#36). A file that still holds it is told so by RemovedConfigKeys.
 
-    @ConfigEntry(path = "tax.enabled", comment = "Master switch for taxation: false collects no transaction tax")
+    @ConfigEntry(path = "tax.enabled", comment = "{economy.config.comment.tax.enabled}")
     private boolean taxEnabled = true;
 
-    @ConfigEntry(path = "tax.transaction-tax.enabled", comment = "Enable transaction tax on transfers")
+    @ConfigEntry(path = "tax.transaction-tax.enabled", comment = "{economy.config.comment.tax.transaction_tax.enabled}")
     private boolean transactionTaxEnabled = true;
 
-    @ConfigEntry(path = "tax.transaction-tax.rate", comment = "Transaction tax rate (0.05 = 5%)")
+    @ConfigEntry(path = "tax.transaction-tax.rate", comment = "{economy.config.comment.tax.transaction_tax.rate}")
     private double transactionTaxRate = DEFAULT_TRANSACTION_TAX_RATE;
 
-    @ConfigEntry(path = "tax.transaction-tax.exempt-permission", comment = "Permission to exempt from transaction tax")
+    @ConfigEntry(path = "tax.transaction-tax.exempt-permission", comment = "{economy.config.comment.tax.transaction_tax.exempt_permission}")
     private String transactionTaxExemptPermission = "ultieconomy.tax.exempt";
 
     // tax.wealth-tax.enabled, .interval and .exempt-permission were deleted in 6.3.0: nothing ever
@@ -131,9 +102,7 @@ public class EconomyConfig extends AbstractConfigEntity {
     // A file that still holds them is told so by RemovedConfigKeys.
 
     // The three ranged values (UltiKits/UltiEconomy#29, maintainer decision 2026-09-27). The field keeps
-    // what the file holds, so any save of this file - the module writes it when it puts the currency
-    // name in the server's language - writes the operator's value back unchanged; the getter is what
-    // the module reads, and it answers the declared default while the value is outside its range.
+    // what the file holds; the getter answers the declared default while the value is outside its range.
     // ConfigRanges warns about each one at load and after every reload.
 
     /** The interest rate the module uses: the file's value when it is from 0 to 1, else the default. */

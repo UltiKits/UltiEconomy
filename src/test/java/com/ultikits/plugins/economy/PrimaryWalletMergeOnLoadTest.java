@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
  * transact on a half-merged store.
  */
 @DisplayName("UltiKits/UltiEconomy#25: the wallet merge runs at load, before Vault")
-class PrimaryWalletMergeOnLoadTest {
+class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
 
@@ -64,10 +64,10 @@ class PrimaryWalletMergeOnLoadTest {
         UltiEconomy plugin = mock(UltiEconomy.class);
         EconomyConfig config = new EconomyConfig();
         when(plugin.getLogger()).thenReturn(logger);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(config);
         SimpleContainer context = mock(SimpleContainer.class);
         when(plugin.getContext()).thenReturn(context);
+        CatalogueText.bind(plugin, "en");
         when(context.getBean(EconomyService.class)).thenReturn(mock(EconomyService.class));
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(
                 new StringReader("currencies:\n  coins:\n    initial-cash: 1000.0\n    bank-enabled: true\n"
@@ -155,7 +155,7 @@ class PrimaryWalletMergeOnLoadTest {
         PluginLogger otherLogger = mock(PluginLogger.class);
         com.ultikits.ultitools.abstracts.UltiToolsPlugin other = mock(com.ultikits.ultitools.abstracts.UltiToolsPlugin.class);
         when(other.getLogger()).thenReturn(otherLogger);
-        when(other.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
+        CatalogueText.bind(other, "en");
         // The other server finishes its merge and removes its claim while this module sleeps its first
         // second (a real one: the module's own clock), before the module looks at the claim again.
         boolean[] otherFinished = {false};

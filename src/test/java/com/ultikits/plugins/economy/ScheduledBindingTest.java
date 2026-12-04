@@ -5,13 +5,8 @@ import com.ultikits.plugins.economy.service.InterestService;
 import com.ultikits.plugins.economy.service.LeaderboardService;
 import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.Scheduled;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>An older framework does not know the binding elements and drops them silently: the bound
  * method would then run once at load instead of on its interval -- for the interest payment, one
- * immediate payment and never another. {@code api-version: 630} makes an older framework refuse the
+ * immediate payment and never another. {@code api-version: 710} makes an older framework refuse the
  * module instead ({@code COMPATIBILITY.md}, "A floor no linker enforces").
  */
 @DisplayName("Config-bound @Scheduled declarations and the api-version floor (UltiEconomy#15)")
@@ -61,16 +56,12 @@ class ScheduledBindingTest {
     }
 
     @Test
-    @DisplayName("plugin.yml declares api-version 630, the floor a config binding requires")
+    @DisplayName("plugin.yml declares api-version 710")
     void pluginYmlDeclaresTheBindingFloor() throws Exception {
-        YamlConfiguration pluginYml;
-        try (InputStream in = ScheduledBindingTest.class.getClassLoader().getResourceAsStream("plugin.yml")) {
-            assertThat(in).as("plugin.yml on the classpath").isNotNull();
-            pluginYml = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
-        }
+        var pluginYml = PluginMetadataTest.shippedPluginYml();
 
         // Control: the file read is this module's own plugin.yml.
         assertThat(pluginYml.getString("main")).isEqualTo("com.ultikits.plugins.economy.UltiEconomy");
-        assertThat(pluginYml.getInt("api-version")).isEqualTo(630);
+        assertThat(pluginYml.getInt("api-version")).isEqualTo(710);
     }
 }

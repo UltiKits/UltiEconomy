@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
@@ -74,9 +75,9 @@ public final class EconomyTestWorld {
                 : InMemoryDataOperator.relational("economy_wallet_merge_claim", WalletMergeClaimEntity.class, crash);
         this.currencies = new CurrencyManager(
                 YamlConfiguration.loadConfiguration(new StringReader(currenciesYaml)));
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
+        CatalogueText.bind(plugin, "en");
         lenient().when(plugin.getLogger()).thenReturn(logger);
-        this.service = EconomyServiceImpl.createForTest(plugin, accounts, config, balances, currencies);
+        this.service = EconomyFixtures.economy(plugin, accounts, config, balances, currencies);
     }
 
     /**
@@ -86,7 +87,7 @@ public final class EconomyTestWorld {
      * a caller's "busy, retry" reply is exercised.
      */
     public EconomyServiceImpl contendedService() {
-        return EconomyServiceImpl.createForTest(plugin, contended("economy_accounts", accounts), config,
+        return EconomyFixtures.economy(plugin, contended("economy_accounts", accounts), config,
                 contended("currency_balances", balances), currencies);
     }
 
@@ -125,7 +126,7 @@ public final class EconomyTestWorld {
     }
 
     public LeaderboardService leaderboard() {
-        return LeaderboardService.createForTest(config, accounts, balances, currencies);
+        return EconomyFixtures.leaderboard(config, accounts, balances, currencies);
     }
 
     public PlayerAccountEntity seedAccount(UUID uuid, String name, double cash, double bank) {

@@ -1,7 +1,10 @@
 package com.ultikits.plugins.economy.config;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Arg;
 import com.ultikits.plugins.economy.service.CurrencyManager;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -47,25 +50,23 @@ public final class StartupWarnings {
      * @param config the module's configuration, after the framework has loaded it; may be null, in
      *               which case nothing is reported
      * @param logger the module's logger; may be null, in which case nothing is reported
-     * @param plugin the module, whose language catalogue gives the warnings their text; may be null,
+     * @param messages the module catalogue; may be null,
      *               in which case nothing is reported
      */
-    public static void log(EconomyConfig config, PluginLogger logger, UltiToolsPlugin plugin) {
-        if (config == null || logger == null || plugin == null) {
+    public static void log(EconomyConfig config, PluginLogger logger, Messages messages) {
+        if (config == null || logger == null || messages == null) {
             return;
         }
         String file = config.getConfigFilePath();
         if (config.isInterestEnabled()) {
             double cap = config.getMaxInterest();
-            String capText = cap > 0
-                    ? String.format(plugin.i18n("economy.warn.interest_cap"), cap)
-                    : String.format(plugin.i18n("economy.warn.interest_no_cap"), cap);
-            logger.warn(String.format(plugin.i18n("economy.warn.interest_enabled_one_wallet"),
-                    file, config.getInterestInterval(), config.getInterestRate(), capText, file,
-                    RUNTIME_NAME));
+            Text capText = cap > 0
+                    ? Text.of(messages.key("economy.warn.interest_cap"), Arg.string("cap", String.valueOf(cap)))
+                    : Text.of(messages.key("economy.warn.interest_no_cap"));
+            logger.warn(EconomyText.plain(messages, "economy.warn.interest_enabled_one_wallet", Arg.string("file", String.valueOf(file)), Arg.string("interval", String.valueOf(config.getInterestInterval())), Arg.string("rate", String.valueOf(config.getInterestRate())), Arg.text("cap", capText), Arg.string("module", String.valueOf(RUNTIME_NAME))));
         }
         if (!config.isTaxEnabled()) {
-            logger.warn(String.format(plugin.i18n("economy.warn.tax_disabled"), file, file, RUNTIME_NAME));
+            logger.warn(EconomyText.plain(messages, "economy.warn.tax_disabled", Arg.string("file", String.valueOf(file)), Arg.string("module", String.valueOf(RUNTIME_NAME))));
         }
     }
 
@@ -79,11 +80,11 @@ public final class StartupWarnings {
      * @param config     the module's configuration; may be null, in which case nothing is reported
      * @param currencies the currency definitions; may be null, in which case nothing is reported
      * @param logger     the module's logger; may be null, in which case nothing is reported
-     * @param plugin     the module, for its catalogue; may be null, in which case nothing is reported
+     * @param messages   the module catalogue; may be null, in which case nothing is reported
      */
     public static void logPrimaryCurrencyConflicts(EconomyConfig config, CurrencyManager currencies,
-                                                   PluginLogger logger, UltiToolsPlugin plugin) {
-        if (config == null || currencies == null || logger == null || plugin == null
+                                                   PluginLogger logger, Messages messages) {
+        if (config == null || currencies == null || logger == null || messages == null
                 || currencies.getPrimarySection() == null) {
             return;
         }
@@ -91,15 +92,15 @@ public final class StartupWarnings {
         String prefix = "currencies." + currencies.getPrimaryCurrencyId() + ".";
         String file = config.getConfigFilePath();
         if (primary.contains("initial-cash") && Double.compare(primary.getDouble("initial-cash"), config.getInitialCash()) != 0) {
-            warnConflict(logger, plugin, prefix + "initial-cash", String.valueOf(primary.getDouble("initial-cash")),
+            warnConflict(logger, messages, prefix + "initial-cash", String.valueOf(primary.getDouble("initial-cash")),
                     file, "initial-cash", String.valueOf(config.getInitialCash()));
         }
         if (primary.contains("bank-enabled") && primary.getBoolean("bank-enabled") != config.isBankEnabled()) {
-            warnConflict(logger, plugin, prefix + "bank-enabled", String.valueOf(primary.getBoolean("bank-enabled")),
+            warnConflict(logger, messages, prefix + "bank-enabled", String.valueOf(primary.getBoolean("bank-enabled")),
                     file, "bank.enabled", String.valueOf(config.isBankEnabled()));
         }
         if (primary.contains("min-deposit") && Double.compare(primary.getDouble("min-deposit"), config.getMinDeposit()) != 0) {
-            warnConflict(logger, plugin, prefix + "min-deposit", String.valueOf(primary.getDouble("min-deposit")),
+            warnConflict(logger, messages, prefix + "min-deposit", String.valueOf(primary.getDouble("min-deposit")),
                     file, "bank.min-deposit", String.valueOf(config.getMinDeposit()));
         }
         // config.yml also owns the name and symbol (UltiKits/UltiEconomy#32). The name an earlier
@@ -107,18 +108,18 @@ public final class StartupWarnings {
         // simply follows config.yml, so it is not reported.
         if (primary.contains("display-name") && !primary.getString("display-name", "").equals(config.getCurrencyName())
                 && !EconomyConfig.builtInCurrencyNames().contains(primary.getString("display-name"))) {
-            warnConflict(logger, plugin, prefix + "display-name", primary.getString("display-name"),
+            warnConflict(logger, messages, prefix + "display-name", primary.getString("display-name"),
                     file, "currency-name", config.getCurrencyName());
         }
         if (primary.contains("symbol") && !primary.getString("symbol", "").equals(config.getCurrencySymbol())
                 && !SHIPPED_SYMBOL.equals(primary.getString("symbol"))) {
-            warnConflict(logger, plugin, prefix + "symbol", primary.getString("symbol"),
+            warnConflict(logger, messages, prefix + "symbol", primary.getString("symbol"),
                     file, "currency-symbol", config.getCurrencySymbol());
         }
         // A cap that is neither -1 nor above 0 is refused and means "no cap" (UltiKits/UltiEconomy#35), so 0 and -1 agree.
         if (primary.contains("max-bank-balance")
                 && Double.compare(cap(primary.getDouble("max-bank-balance")), cap(config.getMaxBankBalance())) != 0) {
-            warnConflict(logger, plugin, prefix + "max-bank-balance", String.valueOf(primary.getDouble("max-bank-balance")),
+            warnConflict(logger, messages, prefix + "max-bank-balance", String.valueOf(primary.getDouble("max-bank-balance")),
                     file, "bank.max-balance", String.valueOf(config.getMaxBankBalance()));
         }
     }
@@ -131,17 +132,15 @@ public final class StartupWarnings {
      *
      * @param currencies the currency definitions; may be null, in which case nothing is reported
      * @param logger     the module's logger; may be null, in which case nothing is reported
-     * @param plugin     the module, for its catalogue; may be null, in which case nothing is reported
+     * @param messages   the module catalogue; may be null, in which case nothing is reported
      */
     public static void logRefusedCurrencyBankCaps(CurrencyManager currencies, PluginLogger logger,
-                                                  UltiToolsPlugin plugin) {
-        if (currencies == null || logger == null || plugin == null) {
+                                                  Messages messages) {
+        if (currencies == null || logger == null || messages == null) {
             return;
         }
         for (Map.Entry<String, Double> refused : currencies.getRefusedBankCaps()) {
-            logger.warn(String.format(plugin.i18n("economy.warn.currency_value_out_of_range"),
-                    "currencies." + refused.getKey() + ".max-bank-balance", CURRENCIES_FILE, plain(refused.getValue()),
-                    plugin.i18n("economy.warn.range_max_bank_balance"), plain(EconomyConfig.DEFAULT_MAX_BANK_BALANCE)));
+            logger.warn(EconomyText.plain(messages, "economy.warn.currency_value_out_of_range", Arg.string("setting", String.valueOf("currencies." + refused.getKey() + ".max-bank-balance")), Arg.string("file", String.valueOf(CURRENCIES_FILE)), Arg.string("value", String.valueOf(plain(refused.getValue()))), Arg.text("range", Text.of(messages.key("economy.warn.range_max_bank_balance"))), Arg.string("default", String.valueOf(plain(EconomyConfig.DEFAULT_MAX_BANK_BALANCE)))));
         }
     }
 
@@ -158,10 +157,8 @@ public final class StartupWarnings {
         return maxBalance > 0 ? maxBalance : -1;
     }
 
-    private static void warnConflict(PluginLogger logger, UltiToolsPlugin plugin, String currenciesKey,
+    private static void warnConflict(PluginLogger logger, Messages messages, String currenciesKey,
                                      String currenciesValue, String configFile, String configKey, String configValue) {
-        logger.warn(String.format(plugin.i18n("economy.warn.primary_currency_setting"),
-                CURRENCIES_FILE, currenciesKey, currenciesValue, configFile, configKey, configValue,
-                currenciesKey, CURRENCIES_FILE));
+        logger.warn(EconomyText.plain(messages, "economy.warn.primary_currency_setting", Arg.string("currency_file", String.valueOf(CURRENCIES_FILE)), Arg.string("currency_setting", String.valueOf(currenciesKey)), Arg.string("currency_value", String.valueOf(currenciesValue)), Arg.string("config_file", String.valueOf(configFile)), Arg.string("config_setting", String.valueOf(configKey)), Arg.string("config_value", String.valueOf(configValue))));
     }
 }

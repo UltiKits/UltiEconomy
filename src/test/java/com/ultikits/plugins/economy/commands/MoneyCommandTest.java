@@ -1,218 +1,123 @@
 package com.ultikits.plugins.economy.commands;
 
-import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.UltiEconomy;
-import com.ultikits.plugins.economy.model.CurrencyDefinition;
-import com.ultikits.plugins.economy.service.CurrencyManager;
+import com.ultikits.plugins.economy.config.EconomyConfig;
+import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.service.EconomyService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import fixture.economy.vault.VaultPresenceFixture;
+import net.kyori.adventure.text.Component;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
 
-@DisplayName("MoneyCommand")
-@ExtendWith(MockitoExtension.class)
+@UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
+        @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class, key = "initial-cash", value = "0"),
+        @ConfigOverride(module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
+                value = "{coins: {display-name: Coins, primary: true, symbol: '$', initial-cash: 0},"
+                        + " gems: {display-name: Gems, symbol: G, bank-enabled: true, initial-cash: 0}}")
+})
 class MoneyCommandTest {
+    @Autowired private UltiEconomy module;
+    @Autowired private MoneyCommand command;
+    @Autowired private EconomyService economy;
 
-    @Mock private UltiToolsPlugin plugin;
-    @Mock private EconomyService economyService;
-    @Mock private CurrencyManager currencyManager;
-    @Mock private Player player;
-
-    private MoneyCommand command;
-    private static final UUID PLAYER_UUID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
+    private Messages messages;
+    private PlayerMock player;
 
     @BeforeEach
-    void setUp() {
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-        lenient().when(player.getUniqueId()).thenReturn(PLAYER_UUID);
-        command = MoneyCommand.createForTest(plugin, economyService, currencyManager);
+    void setUp(ServerMock server) {
+        messages = module.getContext().getBean(Messages.class);
+        player = server.addPlayer();
+        player.setLocale(Locale.SIMPLIFIED_CHINESE);
+        player.setOp(true);
+        while (player.nextComponentMessage() != null) {
+        }
     }
 
     @Test
-    @DisplayName("shows cash, bank, and total wealth")
-    void showsAllBalances() {
-        when(economyService.getCash(PLAYER_UUID)).thenReturn(1500.0);
-        when(economyService.getBank(PLAYER_UUID)).thenReturn(3000.0);
-        when(economyService.getTotalWealth(PLAYER_UUID)).thenReturn(4500.0);
-        when(economyService.formatAmount(1500.0)).thenReturn("$1,500.00");
-        when(economyService.formatAmount(3000.0)).thenReturn("$3,000.00");
-        when(economyService.formatAmount(4500.0)).thenReturn("$4,500.00");
+    void showsCashBankAndTotalWealth(ServerMock server) {
+        assertThat(economy.setCash(player.getUniqueId(), 1500)).isTrue();
+        assertThat(economy.setBank(player.getUniqueId(), 3000)).isTrue();
 
-        command.onBalance(player);
+        assertThat(server.dispatchCommand(player, "money")).isTrue();
 
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(player, times(4)).sendMessage(captor.capture());
-        List<String> messages = captor.getAllValues();
-
-        assertThat(messages.get(0)).contains("经济系统");
-        assertThat(messages.get(1)).contains("$1,500.00");
-        assertThat(messages.get(2)).contains("$3,000.00");
-        assertThat(messages.get(3)).contains("$4,500.00");
+        message("economy.money.header");
+        balances("$1,500.00", "$3,000.00", "$4,500.00");
     }
 
     @Test
-    @DisplayName("shows zero balances for new player")
-    void showsZeroBalances() {
-        when(economyService.getCash(PLAYER_UUID)).thenReturn(0.0);
-        when(economyService.getBank(PLAYER_UUID)).thenReturn(0.0);
-        when(economyService.getTotalWealth(PLAYER_UUID)).thenReturn(0.0);
-        when(economyService.formatAmount(0.0)).thenReturn("$0.00");
+    void showsZeroBalancesForNewPlayer(ServerMock server) {
+        assertThat(server.dispatchCommand(player, "money")).isTrue();
 
-        command.onBalance(player);
-
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(player, times(4)).sendMessage(captor.capture());
-        List<String> messages = captor.getAllValues();
-        assertThat(messages.get(1)).contains("$0.00");
+        message("economy.money.header");
+        balances("$0.00", "$0.00", "$0.00");
     }
 
     @Test
-    @DisplayName("shows balance for specific currency")
-    void showsCurrencyBalance() {
-        lenient().when(currencyManager.resolve("gems"))
-                .thenReturn(CurrencyDefinition.builder().id("gems").build());
-        when(economyService.getCash(PLAYER_UUID, "gems")).thenReturn(250.0);
-        when(economyService.getBank(PLAYER_UUID, "gems")).thenReturn(0.0);
-        when(economyService.getTotalWealth(PLAYER_UUID, "gems")).thenReturn(250.0);
-        when(economyService.formatAmount(250.0, "gems")).thenReturn("G250.00");
-        when(economyService.formatAmount(0.0, "gems")).thenReturn("G0.00");
+    void resolvesASeparateWalletThroughTheModuleCurrencyManager(ServerMock server) {
+        assertThat(economy.setCash(player.getUniqueId(), 250, "gems")).isTrue();
+        assertThat(economy.setCash(player.getUniqueId(), 10)).isTrue();
 
-        command.onCurrencyBalance(player, "gems");
+        assertThat(server.dispatchCommand(player, "money gems")).isTrue();
+        gems();
+        command.onCurrencyBalance(player, " gems ");
+        gems();
+        new MoneyCommand(module, economy).onCurrencyBalance(player, "gems");
+        gems();
+    }
 
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(player, times(4)).sendMessage(captor.capture());
-        List<String> messages = captor.getAllValues();
-        assertThat(messages.get(0)).contains("gems");
-        assertThat(messages.get(1)).contains("G250.00");
+    @ParameterizedTest
+    @ValueSource(strings = {"bogus", "   "})
+    void refusesAnUnknownOrBlankCurrencyWithoutCreatingAWallet(String currency) {
+        var storage = module.getDataOperator(CurrencyBalanceEntity.class);
+        var count = storage.getAll().size();
+
+        command.onCurrencyBalance(player, currency);
+
+        message("economy.error.currency_not_found");
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(storage.getAll()).hasSize(count);
     }
 
     @Test
-    @DisplayName("handleHelp sends command usage messages")
-    void handleHelpShowsCommands() throws Exception {
-        @SuppressWarnings("unchecked")
-        CommandSender sender = mock(CommandSender.class);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
+    void helpListsBothCommandForms() {
+        command.handleHelp(player);
 
-        java.lang.reflect.Method helpMethod = MoneyCommand.class.getDeclaredMethod("handleHelp", CommandSender.class);
-        helpMethod.setAccessible(true);
-        helpMethod.invoke(command, sender);
-
-        verify(sender, atLeast(2)).sendMessage(anyString());
+        message("economy.help.header.money");
+        message("economy.help.usage", Arg.string("command", "/money"),
+                Arg.text("description", Text.of(messages.key("economy.help.money"))));
+        message("economy.help.usage", Arg.string("command", "/money <currency>"),
+                Arg.text("description", Text.of(messages.key("economy.help.money_currency"))));
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    @Nested
-    @DisplayName("Constructor wiring")
-    class ConstructorWiringTests {
-
-        @Test
-        @DisplayName("Production constructor resolves the currency manager from an UltiEconomy plugin")
-        void productionConstructorResolvesCurrencyManagerFromPlugin() {
-            UltiEconomy ultiEconomy = mock(UltiEconomy.class);
-            CurrencyManager resolvedCurrencyManager = mock(CurrencyManager.class);
-            when(ultiEconomy.getCurrencyManager()).thenReturn(resolvedCurrencyManager);
-            lenient().when(ultiEconomy.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-            when(resolvedCurrencyManager.resolve("gems"))
-                    .thenReturn(CurrencyDefinition.builder().id("gems").build());
-            when(economyService.getCash(PLAYER_UUID, "gems")).thenReturn(10.0);
-            when(economyService.getBank(PLAYER_UUID, "gems")).thenReturn(0.0);
-            when(economyService.getTotalWealth(PLAYER_UUID, "gems")).thenReturn(10.0);
-            when(economyService.formatAmount(10.0, "gems")).thenReturn("G10.00");
-            when(economyService.formatAmount(0.0, "gems")).thenReturn("G0.00");
-
-            MoneyCommand realCommand = new MoneyCommand(ultiEconomy, economyService);
-            realCommand.onCurrencyBalance(player, "gems");
-
-            verify(resolvedCurrencyManager).resolve("gems");
-            verify(economyService).getCash(PLAYER_UUID, "gems");
-        }
+    private void gems() {
+        message("economy.money.header_currency", Arg.string("currency", "gems"));
+        balances("G250.00", "G0.00", "G250.00");
     }
 
-    // ============================
-    // Unknown currency guard
-    // ============================
+    private void balances(String cash, String bank, String total) {
+        message("economy.money.cash", Arg.component("amount", Component.text(cash)));
+        message("economy.money.bank", Arg.component("amount", Component.text(bank)));
+        message("economy.money.total", Arg.component("amount", Component.text(total)));
+        assertThat(player.nextComponentMessage()).isNull();
+    }
 
-    @Nested
-    @DisplayName("Unknown Currency Guard")
-    class UnknownCurrencyGuardTests {
-
-        @Test
-        @DisplayName("Unknown currency is refused before any balance is read")
-        void unknownCurrencyIsRefusedBeforeAnyBalanceIsRead() {
-            when(currencyManager.resolve("bogus")).thenReturn(null);
-
-            command.onCurrencyBalance(player, "bogus");
-
-            verify(economyService, never()).getCash(any(UUID.class), anyString());
-            verify(economyService, never()).getBank(any(UUID.class), anyString());
-            verify(economyService, never()).getTotalWealth(any(UUID.class), anyString());
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, atLeastOnce()).sendMessage(captor.capture());
-            assertThat(captor.getAllValues()).anyMatch(m -> m.contains("货币不存在"));
-        }
-
-        @Test
-        @DisplayName("Known currency still reports its balance")
-        void knownCurrencyStillReportsItsBalance() {
-            lenient().when(currencyManager.resolve("gems"))
-                    .thenReturn(CurrencyDefinition.builder().id("gems").build());
-            when(economyService.getCash(PLAYER_UUID, "gems")).thenReturn(250.0);
-            when(economyService.getBank(PLAYER_UUID, "gems")).thenReturn(0.0);
-            when(economyService.getTotalWealth(PLAYER_UUID, "gems")).thenReturn(250.0);
-            when(economyService.formatAmount(250.0, "gems")).thenReturn("G250.00");
-            when(economyService.formatAmount(0.0, "gems")).thenReturn("G0.00");
-
-            command.onCurrencyBalance(player, "gems");
-
-            verify(economyService).getCash(PLAYER_UUID, "gems");
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, atLeastOnce()).sendMessage(captor.capture());
-            assertThat(captor.getAllValues()).anyMatch(m -> m.contains("G250.00"));
-        }
-
-        @Test
-        @DisplayName("An empty or blank currency identifier is refused the same way")
-        void anEmptyOrBlankCurrencyIdentifierIsRefusedTheSameWay() {
-            when(currencyManager.resolve("   ")).thenReturn(null);
-
-            command.onCurrencyBalance(player, "   ");
-
-            verify(economyService, never()).getCash(any(UUID.class), anyString());
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, atLeastOnce()).sendMessage(captor.capture());
-            assertThat(captor.getAllValues()).anyMatch(m -> m.contains("货币不存在"));
-        }
-
-        @Test
-        @DisplayName("A padded but otherwise valid identifier resolves the same currency")
-        void aPaddedButOtherwiseValidIdentifierResolvesTheSameCurrency() {
-            lenient().when(currencyManager.resolve(" gems "))
-                    .thenReturn(CurrencyDefinition.builder().id("gems").build());
-            when(economyService.getCash(PLAYER_UUID, "gems")).thenReturn(250.0);
-            when(economyService.getBank(PLAYER_UUID, "gems")).thenReturn(0.0);
-            when(economyService.getTotalWealth(PLAYER_UUID, "gems")).thenReturn(250.0);
-            when(economyService.formatAmount(250.0, "gems")).thenReturn("G250.00");
-            when(economyService.formatAmount(0.0, "gems")).thenReturn("G0.00");
-
-            command.onCurrencyBalance(player, " gems ");
-
-            // The canonical, resolved id -- not the padded raw argument -- is what
-            // reaches the balance reads and the format calls.
-            verify(economyService).getCash(PLAYER_UUID, "gems");
-            verify(economyService, atLeastOnce()).formatAmount(250.0, "gems");
-        }
+    private void message(String key, Arg... arguments) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), arguments);
     }
 }

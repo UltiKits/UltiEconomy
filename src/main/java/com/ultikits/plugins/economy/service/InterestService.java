@@ -1,5 +1,10 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
@@ -11,7 +16,6 @@ import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 import java.util.List;
@@ -38,37 +42,20 @@ public class InterestService {
     private DataOperator<CurrencyBalanceEntity> currencyDataOperator;
     private CurrencyManager currencyManager;
 
+    private final Messages messages;
+
     public InterestService(UltiToolsPlugin plugin, EconomyService economyService) {
+        this(plugin, economyService, EconomyText.messagesFor(plugin));
+    }
+
+    public InterestService(UltiToolsPlugin plugin, EconomyService economyService, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.config = plugin.getConfig(EconomyConfig.class);
         this.dataOperator = plugin.getDataOperator(PlayerAccountEntity.class);
         this.currencyDataOperator = plugin.getDataOperator(CurrencyBalanceEntity.class);
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
-    }
-
-    @SuppressWarnings("all")
-    static InterestService createForTest(UltiToolsPlugin plugin,
-                                         EconomyService economyService,
-                                         EconomyConfig config,
-                                         DataOperator<PlayerAccountEntity> dataOperator,
-                                         DataOperator<CurrencyBalanceEntity> currencyDataOperator,
-                                         CurrencyManager currencyManager) {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            InterestService svc = (InterestService) unsafe.allocateInstance(InterestService.class);
-            svc.plugin = plugin;
-            svc.economyService = economyService;
-            svc.config = config;
-            svc.dataOperator = dataOperator;
-            svc.currencyDataOperator = currencyDataOperator;
-            svc.currencyManager = currencyManager;
-            return svc;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     /**
@@ -214,7 +201,7 @@ public class InterestService {
                 written = operator.updateIf(current, where("cash", readCash), where("bank", before));
             } catch (RuntimeException e) {
                 setBank.accept(current, before);
-                logFailure(e.getMessage());
+                logFailure(Text.plain(String.valueOf(e.getMessage())));
                 return 0;
             }
             if (written) {
@@ -223,19 +210,19 @@ public class InterestService {
             setBank.accept(current, before);
             T fresh = operator.getById(current.getId());
             if (fresh == null) {
-                logFailure(plugin.i18n("economy.log.interest_row_gone"));
+                logFailure(Text.of(messages.key("economy.log.interest_row_gone")));
                 return 0;
             }
             if (attempt >= MAX_WRITE_ATTEMPTS) {
-                logFailure(plugin.i18n("economy.log.write_contended"));
+                logFailure(Text.of(messages.key("economy.log.write_contended")));
                 return 0;
             }
             current = fresh;
         }
     }
 
-    private void logFailure(String reason) {
-        plugin.getLogger().error(String.format(plugin.i18n("economy.log.interest_write_failed"), reason));
+    private void logFailure(Text reason) {
+        plugin.getLogger().error(EconomyText.plain(messages, "economy.log.interest_write_failed", Arg.text("reason", reason)));
     }
 
     private static WhereCondition where(String column, double value) {
@@ -263,8 +250,7 @@ public class InterestService {
             Player player = Bukkit.getPlayer(UUID.fromString(uuid));
             if (player != null && player.isOnline()) {
                 String formatted = economyService.formatAmount(interest);
-                player.sendMessage(ChatColor.GREEN + String.format(
-                        plugin.i18n("economy.interest.received"), formatted));
+                EconomyText.send(messages, player, "economy.interest.received", Arg.component("amount", LegacyConfigText.text(formatted)));
             }
         } catch (IllegalArgumentException ignored) {
             // Invalid UUID — skip notification
@@ -278,8 +264,9 @@ public class InterestService {
                 String formatted = economyService.formatAmount(interest, currencyId);
                 CurrencyDefinition def = currencyManager.getCurrency(currencyId);
                 String currencyName = def != null ? def.getDisplayName() : currencyId;
-                player.sendMessage(ChatColor.GREEN + String.format(
-                        plugin.i18n("economy.interest.received_currency"), currencyName, formatted));
+                EconomyText.send(messages, player, "economy.interest.received_currency",
+                        Arg.component("currency", LegacyConfigText.text(currencyName)),
+                        Arg.component("amount", LegacyConfigText.text(formatted)));
             }
         } catch (IllegalArgumentException ignored) {
             // Invalid UUID — skip notification

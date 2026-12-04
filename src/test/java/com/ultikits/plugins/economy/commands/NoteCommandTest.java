@@ -1,275 +1,229 @@
 package com.ultikits.plugins.economy.commands;
 
-import com.ultikits.plugins.economy.i18n.CatalogueText;
-import com.ultikits.plugins.economy.factory.MoneyNoteFactory;
-import com.ultikits.plugins.economy.model.CurrencyDefinition;
-import com.ultikits.plugins.economy.service.CurrencyManager;
+import com.ultikits.plugins.economy.UltiEconomy;
+import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.service.EconomyService;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
+import com.ultikits.ultitools.UltiTools;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import fixture.economy.vault.VaultPresenceFixture;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.block.BlockFace;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.UUID;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
 
-@DisplayName("NoteCommand")
-@ExtendWith(MockitoExtension.class)
+@UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = @ConfigOverride(
+        module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
+        value = "{coins: {display-name: Coins, primary: true}, gems: {display-name: Gems, symbol: G}}"))
 class NoteCommandTest {
+    @Autowired private UltiEconomy module;
+    @Autowired private NoteCommand command;
+    @Autowired private EconomyService economy;
 
-    @Mock private UltiToolsPlugin plugin;
-    @Mock private EconomyService economyService;
-    @Mock private MoneyNoteFactory noteFactory;
-    @Mock private CurrencyManager currencyManager;
-    @Mock private Player player;
-    @Mock private PlayerInventory inventory;
-    @Mock private ItemStack noteItem;
-    @Mock private ItemStack heldItem;
-
-    private NoteCommand command;
-    private static final UUID PLAYER_UUID = UUID.fromString("550e8400-e29b-41d4-a716-446655440001");
+    private Messages messages;
+    private PlayerMock player;
 
     @BeforeEach
-    void setUp() {
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-        lenient().when(player.getUniqueId()).thenReturn(PLAYER_UUID);
-        lenient().when(player.getName()).thenReturn("TestPlayer");
-        lenient().when(player.getInventory()).thenReturn(inventory);
-        lenient().when(economyService.getPrimaryCurrencyId()).thenReturn("coins");
-        lenient().when(currencyManager.resolve("gems"))
-                .thenReturn(CurrencyDefinition.builder().id("gems").build());
-        lenient().when(currencyManager.hasCurrency("coins")).thenReturn(true);
-        lenient().when(currencyManager.hasCurrency("gems")).thenReturn(true);
-        command = NoteCommand.createForTest(plugin, economyService, noteFactory, currencyManager);
-    }
-
-    @Nested
-    @DisplayName("Create note")
-    class CreateTests {
-
-        @Test
-        @DisplayName("creates note and deducts cash for primary currency")
-        void createsNoteForPrimaryCurrency() {
-            when(economyService.takeCash(PLAYER_UUID, 500.0)).thenReturn(true);
-            when(noteFactory.createNote("coins", 500.0, PLAYER_UUID, "TestPlayer"))
-                    .thenReturn(noteItem);
-
-            command.onCreateNote(player, "500");
-
-            verify(economyService).takeCash(PLAYER_UUID, 500.0);
-            verify(inventory).addItem(noteItem);
-        }
-
-        @Test
-        @DisplayName("creates note with specific currency")
-        void createsNoteForSpecificCurrency() {
-            when(economyService.takeCash(PLAYER_UUID, 1000.0, "gems")).thenReturn(true);
-            when(noteFactory.createNote("gems", 1000.0, PLAYER_UUID, "TestPlayer"))
-                    .thenReturn(noteItem);
-
-            command.onCreateCurrencyNote(player, "1000", "gems");
-
-            verify(economyService).takeCash(PLAYER_UUID, 1000.0, "gems");
-            verify(inventory).addItem(noteItem);
-        }
-
-        @Test
-        @DisplayName("rejects invalid amount")
-        void rejectsInvalidAmount() {
-            command.onCreateNote(player, "abc");
-
-            verify(economyService, never()).takeCash(any(), anyDouble());
-            verify(player).sendMessage(contains("无效的金额"));
-        }
-
-        @Test
-        @DisplayName("rejects zero amount")
-        void rejectsZeroAmount() {
-            command.onCreateNote(player, "0");
-
-            verify(economyService, never()).takeCash(any(), anyDouble());
-            verify(player).sendMessage(contains("金额必须大于零"));
-        }
-
-        @Test
-        @DisplayName("rejects insufficient balance")
-        void rejectsInsufficientBalance() {
-            when(economyService.takeCash(PLAYER_UUID, 500.0)).thenReturn(false);
-
-            command.onCreateNote(player, "500");
-
-            verify(inventory, never()).addItem(any(ItemStack.class));
-            verify(player).sendMessage(contains("余额不足"));
-        }
-
-        @Test
-        @DisplayName("rejects currency note with invalid amount")
-        void rejectsCurrencyInvalidAmount() {
-            command.onCreateCurrencyNote(player, "abc", "gems");
-
-            verify(economyService, never()).takeCash(any(), anyDouble(), anyString());
-            verify(player).sendMessage(contains("无效的金额"));
-        }
-
-        @Test
-        @DisplayName("rejects currency note with zero amount")
-        void rejectsCurrencyZeroAmount() {
-            command.onCreateCurrencyNote(player, "0", "gems");
-
-            verify(player).sendMessage(contains("金额必须大于零"));
-        }
-
-        @Test
-        @DisplayName("rejects currency note with insufficient balance")
-        void rejectsCurrencyInsufficientBalance() {
-            when(economyService.takeCash(PLAYER_UUID, 500.0, "gems")).thenReturn(false);
-
-            command.onCreateCurrencyNote(player, "500", "gems");
-
-            verify(player).sendMessage(contains("余额不足"));
-            verify(inventory, never()).addItem(any(ItemStack.class));
-        }
-
-        @Nested
-        @DisplayName("Unknown Currency Guard")
-        class UnknownCurrencyGuardTests {
-
-            @Test
-            @DisplayName("Unknown currency is refused before any cash is taken")
-            void unknownCurrencyIsRefusedBeforeAnyCashIsTaken() {
-                when(currencyManager.resolve("bogus")).thenReturn(null);
-
-                command.onCreateCurrencyNote(player, "500", "bogus");
-
-                verify(economyService, never()).takeCash(any(), anyDouble(), anyString());
-                verify(noteFactory, never()).createNote(anyString(), anyDouble(), any(), anyString());
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(player, atLeastOnce()).sendMessage(captor.capture());
-                assertThat(captor.getAllValues()).anyMatch(m -> m.contains("货币不存在"));
-            }
-
-            @Test
-            @DisplayName("An empty or blank currency identifier is refused the same way")
-            void anEmptyOrBlankCurrencyIdentifierIsRefusedTheSameWay() {
-                when(currencyManager.resolve("   ")).thenReturn(null);
-
-                command.onCreateCurrencyNote(player, "500", "   ");
-
-                verify(economyService, never()).takeCash(any(), anyDouble(), anyString());
-                ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-                verify(player, atLeastOnce()).sendMessage(captor.capture());
-                assertThat(captor.getAllValues()).anyMatch(m -> m.contains("货币不存在"));
-            }
+    void setUp(ServerMock server) {
+        player = server.addPlayer();
+        player.setLocale(Locale.SIMPLIFIED_CHINESE);
+        player.setOp(true);
+        messages = module.getContext().getBean(Messages.class);
+        assertThat(economy.setCash(player.getUniqueId(), 2000)).isTrue();
+        assertThat(economy.setCash(player.getUniqueId(), 2000, "gems")).isTrue();
+        while (player.nextComponentMessage() != null) {
         }
     }
 
-    @Nested
-    @DisplayName("Redeem note")
-    class RedeemTests {
+    @ParameterizedTest
+    @CsvSource({"coins, '', 500, '$500.00'", "gems, ' gems', 1000, 'G1,000.00'"})
+    void issuingAndRedeemingTouchesOnlyTheSelectedWallet(String currency, String suffix, int amount,
+                                                        String formatted, ServerMock server) {
+        dispatch(server, amount + suffix);
+        message("economy.note.created", Arg.component("amount", Component.text(formatted)));
+        var held = player.getInventory().getItemInMainHand();
+        var factory = module.getMoneyNoteFactory();
+        assertThat(factory.isMoneyNote(held)).isTrue();
+        assertThat(factory.getNoteCurrency(held)).isEqualTo(currency);
+        assertThat(factory.getNoteValue(held)).isEqualTo(amount);
+        assertThat(cash(currency)).isEqualTo(2000 - amount);
+        assertThat(cash(currency.equals("coins") ? "gems" : "coins")).isEqualTo(2000);
 
-        @Test
-        @DisplayName("redeems held note and adds cash")
-        void redeemsNote() {
-            when(inventory.getItemInMainHand()).thenReturn(heldItem);
-            when(noteFactory.isMoneyNote(heldItem)).thenReturn(true);
-            when(noteFactory.getNoteValue(heldItem)).thenReturn(750.0);
-            when(noteFactory.getNoteCurrency(heldItem)).thenReturn("coins");
-            when(economyService.addCash(PLAYER_UUID, 750.0)).thenReturn(true);
-            when(heldItem.getAmount()).thenReturn(1);
+        dispatch(server, "redeem");
+        message("economy.note.redeemed", Arg.component("amount", Component.text(formatted)));
+        assertThat(player.getInventory().getItemInMainHand().getType()).isEqualTo(Material.AIR);
+        assertUntouchedBalances();
+    }
 
-            command.onRedeem(player);
-
-            verify(economyService).addCash(PLAYER_UUID, 750.0);
-            verify(inventory).setItemInMainHand(null);
+    @ParameterizedTest
+    @CsvSource({"abc,invalid_amount", "0,amount_not_positive", "3000,insufficient_balance"})
+    void refusesToIssueWithoutTakingCashOrCreatingItems(String amount, String reason, ServerMock server) {
+        for (String suffix : new String[]{"", " gems"}) {
+            dispatch(server, amount + suffix);
+            message("economy.error." + reason);
+            assertThat(player.getInventory().isEmpty()).isTrue();
+            assertUntouchedBalances();
         }
+    }
 
-        @Test
-        @DisplayName("redeems currency-specific note")
-        void redeemsCurrencyNote() {
-            when(inventory.getItemInMainHand()).thenReturn(heldItem);
-            when(noteFactory.isMoneyNote(heldItem)).thenReturn(true);
-            when(noteFactory.getNoteValue(heldItem)).thenReturn(500.0);
-            when(noteFactory.getNoteCurrency(heldItem)).thenReturn("gems");
-            when(economyService.addCash(PLAYER_UUID, 500.0, "gems")).thenReturn(true);
-            when(heldItem.getAmount()).thenReturn(1);
+    @ParameterizedTest
+    @ValueSource(strings = {"bogus", "   "})
+    void refusesAnUnknownOrBlankCurrency(String currency) {
+        var storage = module.getDataOperator(CurrencyBalanceEntity.class);
+        var count = storage.getAll().size();
+        command.onCreateCurrencyNote(player, "500", currency);
+        message("economy.error.currency_not_found");
+        assertThat(player.getInventory().isEmpty()).isTrue();
+        assertThat(storage.getAll()).hasSize(count);
+        assertUntouchedBalances();
+    }
 
-            command.onRedeem(player);
+    @ParameterizedTest
+    @CsvSource({"coins, RIGHT_CLICK_AIR, 500, '$500.00'", "gems, RIGHT_CLICK_BLOCK, 250, 'G250.00'"})
+    void rightClickRedeemsOneNoteInTheCorrectWallet(String currency, Action action, int amount,
+                                                   String formatted, ServerMock server) {
+        holdNote(currency, amount, 1);
+        assertThat(use(server, action).isCancelled()).isTrue();
+        message("economy.note.redeemed", Arg.component("amount", Component.text(formatted)));
+        assertThat(player.getInventory().getItemInMainHand().getType()).isEqualTo(Material.AIR);
+        assertThat(cash(currency)).isEqualTo(2000 + amount);
+        assertThat(cash(currency.equals("coins") ? "gems" : "coins")).isEqualTo(2000);
+    }
 
-            verify(economyService).addCash(PLAYER_UUID, 500.0, "gems");
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void commandAndRightClickConsumeExactlyOneNoteFromAStack(boolean byCommand, ServerMock server) {
+        int stackSize = byCommand ? 3 : 5;
+        var note = holdNote("coins", 100, stackSize);
+        if (byCommand) {
+            dispatch(server, "redeem");
+        } else {
+            assertThat(use(server, Action.RIGHT_CLICK_AIR).isCancelled()).isTrue();
         }
+        message("economy.note.redeemed", Arg.component("amount", Component.text("$100.00")));
+        var held = player.getInventory().getItemInMainHand();
+        assertThat(held.isSimilar(note)).isTrue();
+        assertThat(held.getAmount()).isEqualTo(stackSize - 1);
+        assertThat(cash("coins")).isEqualTo(2100);
+        assertThat(cash("gems")).isEqualTo(2000);
+    }
 
-        /** UltiKits/UltiEconomy#37: the command path refuses a removed currency's note the same way. */
-        @Test
-        @DisplayName("/note redeem refuses a note of a currency no longer in currencies.yml: kept, the player told, the currency logged (UltiEconomy#37)")
-        void refusesANoteOfARemovedCurrency() {
-            com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
-                    mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
-            when(plugin.getLogger()).thenReturn(logger);
-            when(inventory.getItemInMainHand()).thenReturn(heldItem);
-            when(noteFactory.isMoneyNote(heldItem)).thenReturn(true);
-            lenient().when(noteFactory.getNoteValue(heldItem)).thenReturn(500.0);
-            when(noteFactory.getNoteCurrency(heldItem)).thenReturn("rubies");
-            lenient().when(economyService.addCash(any(), anyDouble(), anyString())).thenReturn(true);
-            lenient().when(heldItem.getAmount()).thenReturn(1);
-
-            command.onRedeem(player);
-
-            verify(economyService, never()).addCash(any(), anyDouble(), anyString());
-            verify(inventory, never()).setItemInMainHand(any());
-            verify(heldItem, never()).setAmount(anyInt());
-            verify(player).sendMessage(contains("rubies"));
-            verify(logger).warn(contains("rubies"));
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void removedCurrencyNotesAreKeptAndLogged(boolean byCommand, ServerMock server) throws Exception {
+        var storage = module.getDataOperator(CurrencyBalanceEntity.class);
+        storage.insert(CurrencyBalanceEntity.builder().uuid(player.getUniqueId().toString())
+                .currencyId("rubies").cash(300).build());
+        var note = holdNote("rubies", 500, 1).clone();
+        var logger = UltiTools.getInstance().getLogger();
+        var warnings = new ArrayList<String>();
+        var handler = new Handler() {
+            @Override public void publish(LogRecord record) {
+                if (record.getLevel() == Level.WARNING) warnings.add(record.getMessage());
+            }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        logger.addHandler(handler);
+        try {
+            if (byCommand) dispatch(server, "redeem");
+            else assertThat(use(server, Action.RIGHT_CLICK_AIR).isCancelled()).isTrue();
+        } finally {
+            logger.removeHandler(handler);
         }
-
-        @Test
-        @DisplayName("rejects non-note item")
-        void rejectsNonNote() {
-            when(inventory.getItemInMainHand()).thenReturn(heldItem);
-            when(noteFactory.isMoneyNote(heldItem)).thenReturn(false);
-
-            command.onRedeem(player);
-
-            verify(economyService, never()).addCash(any(), anyDouble());
-            verify(player).sendMessage(contains("手中没有纸币"));
-        }
-
-        @Test
-        @DisplayName("decrements stack when holding multiple notes")
-        void decrementsStack() {
-            when(inventory.getItemInMainHand()).thenReturn(heldItem);
-            when(noteFactory.isMoneyNote(heldItem)).thenReturn(true);
-            when(noteFactory.getNoteValue(heldItem)).thenReturn(100.0);
-            when(noteFactory.getNoteCurrency(heldItem)).thenReturn("coins");
-            when(economyService.addCash(PLAYER_UUID, 100.0)).thenReturn(true);
-            when(heldItem.getAmount()).thenReturn(3);
-
-            command.onRedeem(player);
-
-            verify(heldItem).setAmount(2);
-            verify(inventory, never()).setItemInMainHand(null);
-        }
+        message("economy.note.currency_removed", Arg.string("currency", "rubies"));
+        assertThat(warnings).anySatisfy(line -> assertThat(line).contains("rubies", player.getName(), "500.0"));
+        assertThat(player.getInventory().getItemInMainHand()).isEqualTo(note);
+        assertUntouchedBalances();
+        assertThat(storage.getAll().stream().filter(row -> row.getUuid().equals(player.getUniqueId().toString())
+                && row.getCurrencyId().equals("rubies"))).singleElement()
+                .satisfies(row -> assertThat(row.getCash()).isEqualTo(300));
     }
 
     @Test
-    @DisplayName("handleHelp sends command usage messages")
-    void handleHelpShowsCommands() throws Exception {
-        @SuppressWarnings("unchecked")
-        CommandSender sender = mock(CommandSender.class);
-        lenient().when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
+    void leftClickDoesNotRedeemAndOrdinaryPaperIsNotANote(ServerMock server) {
+        var note = holdNote("coins", 100, 1).clone();
+        assertThat(use(server, Action.LEFT_CLICK_AIR).isCancelled()).isFalse();
+        assertThat(player.getInventory().getItemInMainHand()).isEqualTo(note);
+        var paper = new ItemStack(Material.PAPER);
+        player.getInventory().setItemInMainHand(paper);
+        assertThat(use(server, Action.RIGHT_CLICK_AIR).isCancelled()).isFalse();
+        assertThat(player.nextComponentMessage()).isNull();
+        dispatch(server, "redeem");
+        message("economy.note.not_holding");
+        assertThat(player.getInventory().getItemInMainHand()).isEqualTo(paper);
+        assertUntouchedBalances();
+    }
 
-        java.lang.reflect.Method helpMethod = NoteCommand.class.getDeclaredMethod("handleHelp", CommandSender.class);
-        helpMethod.setAccessible(true);
-        helpMethod.invoke(command, sender);
+    @Test
+    void helpListsIssueAndRedeemForms() {
+        command.handleHelp(player);
+        var assertion = new MessageAssertions(messages);
+        assertion.assertMessage(player, messages.key("economy.help.header.notes"));
+        help(assertion, "/note <amount>", "economy.help.note_create");
+        help(assertion, "/note <amount> <currency>", "economy.help.note_create_currency");
+        help(assertion, "/note redeem", "economy.help.note_redeem");
+        assertThat(player.nextComponentMessage()).isNull();
+    }
 
-        verify(sender, atLeast(2)).sendMessage(anyString());
+    private void help(MessageAssertions assertion, String usage, String key) {
+        assertion.assertMessage(player, messages.key("economy.help.usage"), Arg.string("command", usage),
+                Arg.text("description", Text.of(messages.key(key))));
+    }
+
+    private ItemStack holdNote(String currency, int amount, int count) {
+        var item = module.getMoneyNoteFactory().createNote(currency, amount, player.getUniqueId(), player.getName());
+        item.setAmount(count);
+        player.getInventory().setItemInMainHand(item);
+        return item;
+    }
+
+    private PlayerInteractEvent use(ServerMock server, Action action) {
+        var event = new PlayerInteractEvent(player, action, player.getInventory().getItemInMainHand(),
+                null, BlockFace.SELF, EquipmentSlot.HAND);
+        event.setCancelled(false);
+        server.getPluginManager().callEvent(event);
+        return event;
+    }
+
+    private void dispatch(ServerMock server, String arguments) {
+        assertThat(server.dispatchCommand(player, "note " + arguments)).isTrue();
+    }
+
+    private double cash(String currency) {
+        return economy.getCash(player.getUniqueId(), currency);
+    }
+
+    private void assertUntouchedBalances() {
+        assertThat(cash("coins")).isEqualTo(2000);
+        assertThat(cash("gems")).isEqualTo(2000);
+    }
+
+    private void message(String key, Arg... arguments) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), arguments);
+        assertThat(player.nextComponentMessage()).isNull();
     }
 }

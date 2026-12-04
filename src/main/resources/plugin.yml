@@ -2,7 +2,8 @@ name: UltiTools-Economy
 version: '${project.version}'
 main: com.ultikits.plugins.economy.UltiEconomy
 base-package: com.ultikits.plugins.economy
-api-version: 630
+api-version: 710
+source-language: en
 identify-string: ultieconomy
 authors: [ wisdomme ]
 depend: [ Vault ]

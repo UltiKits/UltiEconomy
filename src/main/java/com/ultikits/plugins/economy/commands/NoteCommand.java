@@ -1,5 +1,9 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.factory.MoneyNoteFactory;
 import com.ultikits.plugins.economy.listener.NoteRedeemListener;
@@ -9,7 +13,6 @@ import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -26,34 +29,18 @@ public class NoteCommand extends BaseCommandExecutor {
     private MoneyNoteFactory noteFactory;
     private CurrencyManager currencyManager;
 
+    private final Messages messages;
+
     public NoteCommand(UltiToolsPlugin plugin, EconomyService economyService) {
+        this(plugin, economyService, EconomyText.messagesFor(plugin));
+    }
+
+    public NoteCommand(UltiToolsPlugin plugin, EconomyService economyService, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.noteFactory = ((UltiEconomy) plugin).getMoneyNoteFactory();
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
-    }
-
-    @SuppressWarnings("all")
-    static NoteCommand createForTest(UltiToolsPlugin plugin, EconomyService economyService, MoneyNoteFactory noteFactory) {
-        return createForTest(plugin, economyService, noteFactory, null);
-    }
-
-    @SuppressWarnings("all")
-    static NoteCommand createForTest(UltiToolsPlugin plugin, EconomyService economyService,
-                                      MoneyNoteFactory noteFactory, CurrencyManager currencyManager) {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            NoteCommand cmd = (NoteCommand) unsafe.allocateInstance(NoteCommand.class);
-            cmd.plugin = plugin;
-            cmd.economyService = economyService;
-            cmd.noteFactory = noteFactory;
-            cmd.currencyManager = currencyManager;
-            return cmd;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     @CmdMapping(format = "<amount>")
@@ -64,14 +51,14 @@ public class NoteCommand extends BaseCommandExecutor {
 
         String currencyId = economyService.getPrimaryCurrencyId();
         if (!economyService.takeCash(player.getUniqueId(), amount)) {
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.insufficient_balance")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_balance");
             return;
         }
 
-        ItemStack note = noteFactory.createNote(currencyId, amount, player.getUniqueId(), player.getName());
+        ItemStack note = noteFactory.createNote(currencyId, amount, player.getUniqueId(), player.getName(), player);
         player.getInventory().addItem(note);
         String formatted = economyService.formatAmount(amount);
-        player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.note.created"), formatted));
+        EconomyText.send(messages, player, "economy.note.created", Arg.component("amount", LegacyConfigText.text(formatted)));
     }
 
     @CmdMapping(format = "<amount> <currency>")
@@ -85,20 +72,20 @@ public class NoteCommand extends BaseCommandExecutor {
 
         CurrencyDefinition currency = currencyManager.resolve(currencyId);
         if (currency == null) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.currency_not_found"));
+            EconomyText.send(messages, player, "economy.error.currency_not_found");
             return;
         }
         String resolvedId = currency.getId();
 
         if (!economyService.takeCash(player.getUniqueId(), amount, resolvedId)) {
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.insufficient_balance")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_balance");
             return;
         }
 
-        ItemStack note = noteFactory.createNote(resolvedId, amount, player.getUniqueId(), player.getName());
+        ItemStack note = noteFactory.createNote(resolvedId, amount, player.getUniqueId(), player.getName(), player);
         player.getInventory().addItem(note);
         String formatted = economyService.formatAmount(amount, resolvedId);
-        player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.note.created"), formatted));
+        EconomyText.send(messages, player, "economy.note.created", Arg.component("amount", LegacyConfigText.text(formatted)));
     }
 
     @CmdMapping(format = "redeem")
@@ -106,7 +93,7 @@ public class NoteCommand extends BaseCommandExecutor {
     public void onRedeem(@CmdSender Player player) {
         ItemStack held = player.getInventory().getItemInMainHand();
         if (!noteFactory.isMoneyNote(held)) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.note.not_holding"));
+            EconomyText.send(messages, player, "economy.note.not_holding");
             return;
         }
 
@@ -114,7 +101,7 @@ public class NoteCommand extends BaseCommandExecutor {
         String currencyId = noteFactory.getNoteCurrency(held);
         // A note of a currency no longer in currencies.yml is refused and kept (UltiKits/UltiEconomy#37).
         if (!currencyId.equals(economyService.getPrimaryCurrencyId()) && !currencyManager.hasCurrency(currencyId)) {
-            NoteRedeemListener.refuseRemovedCurrency(plugin, player, value, currencyId);
+            NoteRedeemListener.refuseRemovedCurrency(plugin, messages, player, value, currencyId);
             return;
         }
 
@@ -132,32 +119,32 @@ public class NoteCommand extends BaseCommandExecutor {
                 player.getInventory().setItemInMainHand(null);
             }
             String formatted = economyService.formatAmount(value, currencyId);
-            player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.note.redeemed"), formatted));
+            EconomyText.send(messages, player, "economy.note.redeemed", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
             // Failed credits keep the note, whether busy or refused for another reason (#45).
-            player.sendMessage(ChatColor.RED + (economyService.isLastChangeBusy()
-                    ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.error.operation_failed")));
+            EconomyText.send(messages, player, economyService.isLastChangeBusy()
+                    ? "economy.error.busy" : "economy.error.operation_failed");
         }
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.help.header.notes") + " ===");
-        sender.sendMessage(ChatColor.YELLOW + "/note <amount>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.note_create"));
-        sender.sendMessage(ChatColor.YELLOW + "/note <amount> <currency>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.note_create_currency"));
-        sender.sendMessage(ChatColor.YELLOW + "/note redeem" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.note_redeem"));
+        EconomyText.send(messages, sender, "economy.help.header.notes");
+        EconomyText.usage(messages, sender, "/note <amount>", "economy.help.note_create");
+        EconomyText.usage(messages, sender, "/note <amount> <currency>", "economy.help.note_create_currency");
+        EconomyText.usage(messages, sender, "/note redeem", "economy.help.note_redeem");
     }
 
     private double parseAmount(Player player, String amountStr) {
         try {
             double amount = Double.parseDouble(amountStr);
             if (amount <= 0) {
-                player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.amount_not_positive"));
+                EconomyText.send(messages, player, "economy.error.amount_not_positive");
                 return -1;
             }
             return amount;
         } catch (NumberFormatException e) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.invalid_amount"));
+            EconomyText.send(messages, player, "economy.error.invalid_amount");
             return -1;
         }
     }

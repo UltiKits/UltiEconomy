@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
@@ -47,7 +48,7 @@ class LeaderboardServiceTest {
         config = new EconomyConfig();
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(CURRENCIES_YAML));
         currencyManager = new CurrencyManager(yaml);
-        service = LeaderboardService.createForTest(config, dataOperator, currencyDataOperator, currencyManager);
+        service = EconomyFixtures.leaderboard(config, dataOperator, currencyDataOperator, currencyManager);
     }
 
     @Nested
@@ -318,7 +319,7 @@ class LeaderboardServiceTest {
         @DisplayName("refreshCurrencyLeaderboard does nothing when the module has no currency data operator")
         void refreshDoesNothingWithoutCurrencyOperator() {
             LeaderboardService noCurrencyOpService =
-                    LeaderboardService.createForTest(config, dataOperator, null, currencyManager);
+                    EconomyFixtures.leaderboard(config, dataOperator, null, currencyManager);
 
             noCurrencyOpService.refreshCurrencyLeaderboard("gems");
 
@@ -350,40 +351,19 @@ class LeaderboardServiceTest {
      * config-bound {@code @Scheduled} (UltiKits/UltiTools-Reborn#531); the first refresh runs at load.
      */
     @Nested
-    @DisplayName("Scheduled refresh (UltiEconomy#15)")
-    class ScheduleTests {
+    @DisplayName("Refreshing all currencies (UltiEconomy#15)")
+    class RefreshAllTests {
 
         @Test
-        @DisplayName("leaderboard.update-interval at its declared 60: one repeating sync task, first run at once, then every 1200 ticks")
-        void registersOneSyncTaskEvery60Seconds() {
+        @DisplayName("leaderboard.update-interval defaults to 60 seconds")
+        void defaultRefreshInterval() {
             assertThat(com.ultikits.plugins.economy.config.ConfigEntryAccess.get(config, "leaderboard.update-interval"))
                     .isEqualTo(60);
-            List<ScheduledRegistration.Call> calls = ScheduledRegistration.register(service, config);
-
-            assertThat(calls).hasSize(1);
-            ScheduledRegistration.Call call = calls.get(0);
-            assertThat(call.method).isEqualTo("runTaskTimer");
-            assertThat(call.period).isEqualTo(1200L);
-            assertThat(call.delay).isEqualTo(0L);
-            assertThat(call.task).isNotNull();
-        }
-
-        @Test
-        @DisplayName("leaderboard.update-interval: 30 -- first run at once, then every 600 ticks (UltiTools-Reborn#531 binding)")
-        void registersOnTheConfiguredInterval() {
-            com.ultikits.plugins.economy.config.ConfigEntryAccess.set(config, "leaderboard.update-interval", 30);
-
-            List<ScheduledRegistration.Call> calls = ScheduledRegistration.register(service, config);
-
-            assertThat(calls).hasSize(1);
-            assertThat(calls.get(0).method).isEqualTo("runTaskTimer");
-            assertThat(calls.get(0).period).isEqualTo(600L);
-            assertThat(calls.get(0).delay).isEqualTo(0L);
         }
 
         @Test
         @DisplayName("a scheduled run fills the primary leaderboard and every configured currency's own leaderboard")
-        void scheduledRunRefreshesPrimaryAndEveryCurrency() {
+        void refreshesPrimaryAndEveryCurrency() {
             when(dataOperator.getAll()).thenReturn(Arrays.asList(
                     PlayerAccountEntity.builder().uuid(UUID_POOR.toString()).playerName("Poor").cash(100).bank(0).build(),
                     PlayerAccountEntity.builder().uuid(UUID_RICH.toString()).playerName("Rich").cash(5000).bank(10000).build()));
@@ -392,12 +372,7 @@ class LeaderboardServiceTest {
             when(currencyDataOperator.getAll()).thenReturn(Arrays.asList(
                     CurrencyBalanceEntity.builder().uuid(UUID_RICH.toString()).currencyId("gems").cash(1).bank(0).build(),
                     CurrencyBalanceEntity.builder().uuid(UUID_POOR.toString()).currencyId("gems").cash(900).bank(0).build()));
-            Runnable task = ScheduledRegistration.register(service, config).get(0).task;
-
-            try (org.mockito.MockedStatic<org.bukkit.Bukkit> bukkit =
-                         org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
-            }
+            service.refreshAll();
 
             assertThat(service.getPlayerRank(UUID_RICH)).isEqualTo(1);
             assertThat(service.getTopPlayers(1).get(0).getPlayerName()).isEqualTo("Rich");
@@ -412,17 +387,12 @@ class LeaderboardServiceTest {
          */
         @Test
         @DisplayName("a scheduled run reads each table once, however many currencies are configured")
-        void scheduledRunReadsEachTableOnce() {
+        void readsEachTableOnce() {
             when(dataOperator.getAll()).thenReturn(Collections.singletonList(
                     PlayerAccountEntity.builder().uuid(UUID_RICH.toString()).playerName("Rich").cash(10).bank(0).build()));
             when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(
                     CurrencyBalanceEntity.builder().uuid(UUID_RICH.toString()).currencyId("gems").cash(5).bank(0).build()));
-            Runnable task = ScheduledRegistration.register(service, config).get(0).task;
-
-            try (org.mockito.MockedStatic<org.bukkit.Bukkit> bukkit =
-                         org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
-                assertThat(ScheduledRegistration.runAndCollectWarnings(task, bukkit)).isEmpty();
-            }
+            service.refreshAll();
 
             org.mockito.Mockito.verify(dataOperator, org.mockito.Mockito.times(1)).getAll();
             org.mockito.Mockito.verify(currencyDataOperator, org.mockito.Mockito.times(1)).getAll();

@@ -1,5 +1,9 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.plugins.economy.service.CurrencyManager;
@@ -7,7 +11,6 @@ import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -22,31 +25,17 @@ public class MoneyCommand extends BaseCommandExecutor {
     private EconomyService economyService;
     private CurrencyManager currencyManager;
 
+    private final Messages messages;
+
     public MoneyCommand(UltiToolsPlugin plugin, EconomyService economyService) {
+        this(plugin, economyService, EconomyText.messagesFor(plugin));
+    }
+
+    public MoneyCommand(UltiToolsPlugin plugin, EconomyService economyService, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
-    }
-
-    @SuppressWarnings("all")
-    private static MoneyCommand allocate() {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            return (MoneyCommand) unsafe.allocateInstance(MoneyCommand.class);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    static MoneyCommand createForTest(UltiToolsPlugin plugin, EconomyService economyService,
-                                       CurrencyManager currencyManager) {
-        MoneyCommand cmd = allocate();
-        cmd.plugin = plugin;
-        cmd.economyService = economyService;
-        cmd.currencyManager = currencyManager;
-        return cmd;
     }
 
     @CmdMapping(format = "")
@@ -60,10 +49,10 @@ public class MoneyCommand extends BaseCommandExecutor {
         String formattedBank = economyService.formatAmount(bank);
         String formattedTotal = economyService.formatAmount(total);
 
-        player.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.money.header") + " ===");
-        player.sendMessage(ChatColor.YELLOW + String.format(plugin.i18n("economy.money.cash"), formattedCash));
-        player.sendMessage(ChatColor.YELLOW + String.format(plugin.i18n("economy.money.bank"), formattedBank));
-        player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.money.total"), formattedTotal));
+        EconomyText.send(messages, player, "economy.money.header");
+        EconomyText.send(messages, player, "economy.money.cash", Arg.component("amount", LegacyConfigText.text(formattedCash)));
+        EconomyText.send(messages, player, "economy.money.bank", Arg.component("amount", LegacyConfigText.text(formattedBank)));
+        EconomyText.send(messages, player, "economy.money.total", Arg.component("amount", LegacyConfigText.text(formattedTotal)));
     }
 
     @CmdMapping(format = "<currency>")
@@ -71,7 +60,7 @@ public class MoneyCommand extends BaseCommandExecutor {
     public void onCurrencyBalance(@CmdSender Player player, @CmdParam("currency") String currencyId) {
         CurrencyDefinition currency = currencyManager.resolve(currencyId);
         if (currency == null) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.currency_not_found"));
+            EconomyText.send(messages, player, "economy.error.currency_not_found");
             return;
         }
         String resolvedId = currency.getId();
@@ -84,16 +73,16 @@ public class MoneyCommand extends BaseCommandExecutor {
         String formattedBank = economyService.formatAmount(bank, resolvedId);
         String formattedTotal = economyService.formatAmount(total, resolvedId);
 
-        player.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.money.header") + " (" + resolvedId + ") ===");
-        player.sendMessage(ChatColor.YELLOW + String.format(plugin.i18n("economy.money.cash"), formattedCash));
-        player.sendMessage(ChatColor.YELLOW + String.format(plugin.i18n("economy.money.bank"), formattedBank));
-        player.sendMessage(ChatColor.GREEN + String.format(plugin.i18n("economy.money.total"), formattedTotal));
+        EconomyText.send(messages, player, "economy.money.header_currency", Arg.string("currency", resolvedId));
+        EconomyText.send(messages, player, "economy.money.cash", Arg.component("amount", LegacyConfigText.text(formattedCash)));
+        EconomyText.send(messages, player, "economy.money.bank", Arg.component("amount", LegacyConfigText.text(formattedBank)));
+        EconomyText.send(messages, player, "economy.money.total", Arg.component("amount", LegacyConfigText.text(formattedTotal)));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "=== UltiEconomy ===");
-        sender.sendMessage(ChatColor.YELLOW + "/money" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.money"));
-        sender.sendMessage(ChatColor.YELLOW + "/money <currency>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.money_currency"));
+        EconomyText.send(messages, sender, "economy.help.header.money");
+        EconomyText.usage(messages, sender, "/money", "economy.help.money");
+        EconomyText.usage(messages, sender, "/money <currency>", "economy.help.money_currency");
     }
 }

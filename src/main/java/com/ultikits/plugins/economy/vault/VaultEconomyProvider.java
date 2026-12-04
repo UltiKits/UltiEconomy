@@ -1,5 +1,7 @@
 package com.ultikits.plugins.economy.vault;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -27,12 +29,16 @@ public class VaultEconomyProvider implements Economy {
 
     private final EconomyService economyService;
     private final EconomyConfig config;
-    private final UltiToolsPlugin plugin;
+    private final Messages messages;
 
     public VaultEconomyProvider(EconomyService economyService, EconomyConfig config, UltiToolsPlugin plugin) {
+        this(economyService, config, EconomyText.messagesFor(plugin));
+    }
+
+    public VaultEconomyProvider(EconomyService economyService, EconomyConfig config, Messages messages) {
         this.economyService = economyService;
         this.config = config;
-        this.plugin = plugin;
+        this.messages = messages;
     }
 
     @Override
@@ -63,12 +69,12 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public String currencyNamePlural() {
-        return config.getCurrencyName();
+        return EconomyText.primaryCurrencyName(messages, config);
     }
 
     @Override
     public String currencyNameSingular() {
-        return config.getCurrencyName();
+        return EconomyText.primaryCurrencyName(messages, config);
     }
 
     // ========================
@@ -170,14 +176,14 @@ public class VaultEconomyProvider implements Economy {
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, double amount) {
         if (amount < 0) {
-            return new EconomyResponse(amount, 0, ResponseType.FAILURE, plugin.i18n("economy.vault.negative_withdraw"));
+            return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_withdraw"));
         }
         boolean success = economyService.takeCash(player.getUniqueId(), amount);
         double balance = economyService.getCash(player.getUniqueId());
         if (success) {
             return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
         }
-        return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.vault.insufficient_funds")));
+        return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.insufficient_funds")));
     }
 
     @Override
@@ -202,14 +208,14 @@ public class VaultEconomyProvider implements Economy {
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, double amount) {
         if (amount < 0) {
-            return new EconomyResponse(amount, 0, ResponseType.FAILURE, plugin.i18n("economy.vault.negative_deposit"));
+            return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_deposit"));
         }
         boolean success = economyService.addCash(player.getUniqueId(), amount);
         double balance = economyService.getCash(player.getUniqueId());
         if (success) {
             return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
         }
-        return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? plugin.i18n("economy.error.busy") : plugin.i18n("economy.vault.deposit_failed")));
+        return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.deposit_failed")));
     }
 
     @Override
@@ -233,7 +239,7 @@ public class VaultEconomyProvider implements Economy {
     // ========================
 
     private EconomyResponse notImplemented() {
-        return new EconomyResponse(0, 0, ResponseType.NOT_IMPLEMENTED, plugin.i18n("economy.vault.no_shared_banks"));
+        return new EconomyResponse(0, 0, ResponseType.NOT_IMPLEMENTED, EconomyText.plain(messages, "economy.vault.no_shared_banks"));
     }
 
     @Override

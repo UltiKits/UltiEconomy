@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
  * server that ran 2.0.0 has one for each player; the currency-named paths must neither read nor write it.
  */
 @DisplayName("UltiKits/UltiEconomy#25: one wallet for the primary currency")
-class PrimaryWalletRoutingTest {
+class PrimaryWalletRoutingTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000b");

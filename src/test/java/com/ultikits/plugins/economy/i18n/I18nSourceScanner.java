@@ -5,6 +5,7 @@ import com.sun.source.tree.AssignmentTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.CompoundAssignmentTree;
+import com.sun.source.tree.ConditionalExpressionTree;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.LineMap;
@@ -530,8 +531,8 @@ final class I18nSourceScanner {
         @Override
         public Void visitMethodInvocation(MethodInvocationTree node, Void p) {
             String name = simpleName(node.getMethodSelect());
+            List<? extends ExpressionTree> args = node.getArguments();
             if (name != null && KEY_METHODS.contains(name)) {
-                List<? extends ExpressionTree> args = node.getArguments();
                 if (args.size() == 1 || args.size() == 2) {
                     ExpressionTree key = args.get(args.size() - 1);
                     boolean passThrough = key instanceof IdentifierTree
@@ -541,8 +542,40 @@ final class I18nSourceScanner {
                     out.sites.add(new KeySite(SiteKind.CALL, line(node), null,
                             args.size() + " arguments: " + node, false));
                 }
+            } else if (node.getMethodSelect() instanceof IdentifierTree && out.path.endsWith("/EconomyText.java")
+                    && !args.isEmpty()) {
+                if ("plain".equals(name) && args.size() >= 2) {
+                    addMessageKey(args.get(1));
+                } else if ("render".equals(name) && args.size() >= 3 && !"key".equals(args.get(2).toString())) {
+                    addMessageKey(args.get(2));
+                }
+            } else if (node.getMethodSelect() instanceof MemberSelectTree call) {
+                if (call.getExpression().toString().equals("EconomyText")) {
+                    int keyIndex = switch (name) {
+                        case "send", "render" -> 2;
+                        case "plain" -> 1;
+                        case "usage" -> 3;
+                        default -> -1;
+                    };
+                    if (keyIndex >= 0 && keyIndex < args.size()) {
+                        addMessageKey(args.get(keyIndex));
+                    }
+                } else if ("key".equals(name) && call.getExpression().toString().equals("messages")
+                        && args.size() == 1 && !(out.path.endsWith("/EconomyText.java")
+                        && args.getFirst() instanceof IdentifierTree)) {
+                    addMessageKey(args.getFirst());
+                }
             }
             return super.visitMethodInvocation(node, p);
+        }
+
+        private void addMessageKey(ExpressionTree key) {
+            if (key instanceof ConditionalExpressionTree condition) {
+                addMessageKey(condition.getTrueExpression());
+                addMessageKey(condition.getFalseExpression());
+            } else {
+                addSite(SiteKind.CALL, line(key), key, false);
+            }
         }
 
         @Override
@@ -570,6 +603,11 @@ final class I18nSourceScanner {
                         addSite(SiteKind.COMMAND_DESCRIPTION, line(a), value, false);
                     }
                 } else if ("ConfigEntry".equals(type) && "comment".equals(element)) {
+                    if (value instanceof LiteralTree literal && literal.getValue() instanceof String comment
+                            && comment.matches("\\{economy\\.[a-z0-9_.]+}")) {
+                        String key = comment.substring(1, comment.length() - 1);
+                        out.sites.add(new KeySite(SiteKind.CALL, line(value), key, key, false));
+                    }
                     String owner = classNames.peek();
                     final ConfigSite site = new ConfigSite(owner == null || owner.isEmpty() ? null : owner,
                             currentField, node.getAnnotationType().toString(), currentFieldHasFullName);

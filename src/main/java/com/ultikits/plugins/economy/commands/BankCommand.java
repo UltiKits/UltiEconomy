@@ -1,5 +1,9 @@
 package com.ultikits.plugins.economy.commands;
 
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.plugins.economy.text.LegacyConfigText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
@@ -8,7 +12,6 @@ import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.*;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -24,46 +27,31 @@ public class BankCommand extends BaseCommandExecutor {
     private EconomyConfig config;
     private CurrencyManager currencyManager;
 
+    private final Messages messages;
+
     public BankCommand(UltiToolsPlugin plugin, EconomyService economyService, EconomyConfig config) {
+        this(plugin, economyService, config, EconomyText.messagesFor(plugin));
+    }
+
+    public BankCommand(UltiToolsPlugin plugin, EconomyService economyService, EconomyConfig config, Messages messages) {
+        this.messages = messages;
         this.plugin = plugin;
         this.economyService = economyService;
         this.config = config;
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
     }
 
-    @SuppressWarnings("all")
-    private static BankCommand allocate() {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            return (BankCommand) unsafe.allocateInstance(BankCommand.class);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    static BankCommand createForTest(UltiToolsPlugin plugin, EconomyService economyService,
-                                      EconomyConfig config, CurrencyManager currencyManager) {
-        BankCommand cmd = allocate();
-        cmd.plugin = plugin;
-        cmd.economyService = economyService;
-        cmd.config = config;
-        cmd.currencyManager = currencyManager;
-        return cmd;
-    }
-
     @CmdMapping(format = "")
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void onBank(@CmdSender Player player) {
         if (!config.isBankEnabled()) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.bank_disabled"));
+            EconomyText.send(messages, player, "economy.error.bank_disabled");
             return;
         }
 
         double bank = economyService.getBank(player.getUniqueId());
         String formatted = economyService.formatAmount(bank);
-        player.sendMessage(ChatColor.YELLOW + String.format(plugin.i18n("economy.money.bank"), formatted));
+        EconomyText.send(messages, player, "economy.money.bank", Arg.component("amount", LegacyConfigText.text(formatted)));
     }
 
     @CmdMapping(format = "<currency>")
@@ -71,19 +59,19 @@ public class BankCommand extends BaseCommandExecutor {
     public void onBankCurrency(@CmdSender Player player, @CmdParam("currency") String currencyId) {
         CurrencyDefinition currency = currencyManager.resolve(currencyId);
         if (currency == null) {
-            player.sendMessage(ChatColor.RED + plugin.i18n("economy.error.currency_not_found"));
+            EconomyText.send(messages, player, "economy.error.currency_not_found");
             return;
         }
 
         double bank = economyService.getBank(player.getUniqueId(), currency.getId());
         String formatted = economyService.formatAmount(bank, currency.getId());
-        player.sendMessage(ChatColor.YELLOW + String.format(plugin.i18n("economy.money.bank"), formatted));
+        EconomyText.send(messages, player, "economy.money.bank", Arg.component("amount", LegacyConfigText.text(formatted)));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + "=== " + plugin.i18n("economy.help.header.bank") + " ===");
-        sender.sendMessage(ChatColor.YELLOW + "/bank" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.bank"));
-        sender.sendMessage(ChatColor.YELLOW + "/bank <currency>" + ChatColor.GRAY + " - " + plugin.i18n("economy.help.bank_currency"));
+        EconomyText.send(messages, sender, "economy.help.header.bank");
+        EconomyText.usage(messages, sender, "/bank", "economy.help.bank");
+        EconomyText.usage(messages, sender, "/bank <currency>", "economy.help.bank_currency");
     }
 }

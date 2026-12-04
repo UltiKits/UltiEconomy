@@ -22,21 +22,6 @@ public class PlayerJoinListener implements Listener {
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
     }
 
-    @SuppressWarnings("all")
-    static PlayerJoinListener createForTest(EconomyService economyService, CurrencyManager currencyManager) {
-        try {
-            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            sun.misc.Unsafe unsafe = (sun.misc.Unsafe) f.get(null);
-            PlayerJoinListener listener = (PlayerJoinListener) unsafe.allocateInstance(PlayerJoinListener.class);
-            listener.economyService = economyService;
-            listener.currencyManager = currencyManager;
-            return listener;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();

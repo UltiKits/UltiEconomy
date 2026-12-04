@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.config;
 
+import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
  * not the value it holds for the file (UltiKits/UltiEconomy#29, #32).
  */
 @DisplayName("an out-of-range value falls back without the module's own save rewriting the operator's file")
-class ConfigRangesFileTest {
+class ConfigRangesFileTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     @TempDir
     Path serverDir;
@@ -42,9 +42,10 @@ class ConfigRangesFileTest {
         EconomyConfig config = new EconomyConfig();
         config.init(moduleWithConfigFolder(serverDir.toFile()));
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
-        when(plugin.i18n(anyString())).thenReturn("%s %s %s %s %s %s");
+        CatalogueText.bind(plugin, "en");
 
-        ConfigRanges.enforce(config, mock(PluginLogger.class), plugin);
+        ConfigRanges.enforce(config, mock(PluginLogger.class),
+                plugin.getContext().getBean(com.ultikits.ultitools.text.Messages.class));
         config.save();
 
         YamlConfiguration onDisk = YamlConfiguration.loadConfiguration(file);
@@ -56,15 +57,9 @@ class ConfigRangesFileTest {
         assertThat(config.getTransactionTaxRate()).isEqualTo(0.05);
     }
 
-    /** As {@code ConfigFileWriteBackTest}: a module allocated without a server, with its config folder set. */
-    private static UltiEconomy moduleWithConfigFolder(File folder) throws Exception {
-        Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-        UltiEconomy module = (UltiEconomy) unsafe.allocateInstance(UltiEconomy.class);
-        Field folderField = UltiToolsPlugin.class.getDeclaredField("resourceFolderPath");
-        folderField.setAccessible(true);
-        folderField.set(module, folder.getAbsolutePath());
+    private static UltiEconomy moduleWithConfigFolder(File folder) {
+        var module = new UltiEconomy();
+        module.setResourceFolderPath(folder.getAbsolutePath());
         return module;
     }
 }

@@ -1,6 +1,9 @@
 package com.ultikits.plugins.economy.config;
 
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.economy.text.EconomyText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.interfaces.ConfigChangeListener;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 
@@ -35,12 +38,12 @@ public final class ConfigRanges {
      *
      * @param config the module's configuration, as the framework loaded it
      * @param logger the module's logger
-     * @param plugin the module, for its catalogue
+     * @param messages the module catalogue
      * @return the listener that re-checks after a reload, for the module to remove on unload
      */
-    public static ConfigChangeListener watch(EconomyConfig config, PluginLogger logger, UltiToolsPlugin plugin) {
-        enforce(config, logger, plugin);
-        ConfigChangeListener listener = changed -> enforce(config, logger, plugin);
+    public static ConfigChangeListener watch(EconomyConfig config, PluginLogger logger, Messages messages) {
+        enforce(config, logger, messages);
+        ConfigChangeListener listener = changed -> enforce(config, logger, messages);
         config.addChangeListener(listener);
         return listener;
     }
@@ -50,33 +53,32 @@ public final class ConfigRanges {
      * getters answer the declared default while the file's value is outside its range, so the module
      * never uses it, and a save of the file writes back what the operator wrote.
      */
-    static void enforce(EconomyConfig config, PluginLogger logger, UltiToolsPlugin plugin) {
+    static void enforce(EconomyConfig config, PluginLogger logger, Messages messages) {
         double rate = config.writtenInterestRate();
         if (!EconomyConfig.isUsableFraction(rate)) {
-            warn(config, logger, plugin, "interest.rate", rate, plugin.i18n("economy.warn.range_interest_rate"),
+            warn(config, logger, messages, "interest.rate", rate, Text.of(messages.key("economy.warn.range_interest_rate")),
                     EconomyConfig.DEFAULT_INTEREST_RATE);
         }
         double cap = config.writtenMaxInterest();
         if (!EconomyConfig.isUsableCap(cap)) {
-            warn(config, logger, plugin, "interest.max-interest", cap, plugin.i18n("economy.warn.range_max_interest"),
+            warn(config, logger, messages, "interest.max-interest", cap, Text.of(messages.key("economy.warn.range_max_interest")),
                     EconomyConfig.DEFAULT_MAX_INTEREST);
         }
         double bankCap = config.writtenMaxBankBalance();
         if (!EconomyConfig.isUsableBankCap(bankCap)) {
-            warn(config, logger, plugin, "bank.max-balance", bankCap, plugin.i18n("economy.warn.range_max_bank_balance"),
+            warn(config, logger, messages, "bank.max-balance", bankCap, Text.of(messages.key("economy.warn.range_max_bank_balance")),
                     EconomyConfig.DEFAULT_MAX_BANK_BALANCE);
         }
         double taxRate = config.writtenTransactionTaxRate();
         if (!EconomyConfig.isUsableFraction(taxRate)) {
-            warn(config, logger, plugin, "tax.transaction-tax.rate", taxRate,
-                    plugin.i18n("economy.warn.range_transaction_tax_rate"), EconomyConfig.DEFAULT_TRANSACTION_TAX_RATE);
+            warn(config, logger, messages, "tax.transaction-tax.rate", taxRate,
+                    Text.of(messages.key("economy.warn.range_transaction_tax_rate")), EconomyConfig.DEFAULT_TRANSACTION_TAX_RATE);
         }
     }
 
-    private static void warn(EconomyConfig config, PluginLogger logger, UltiToolsPlugin plugin, String key,
-                             double written, String range, double fallback) {
-        logger.warn(String.format(plugin.i18n("economy.warn.value_out_of_range"), key,
-                config.getConfigFilePath(), plain(written), range, plain(fallback), RUNTIME_NAME));
+    private static void warn(EconomyConfig config, PluginLogger logger, Messages messages, String key,
+                             double written, Text range, double fallback) {
+        logger.warn(EconomyText.plain(messages, "economy.warn.value_out_of_range", Arg.string("setting", String.valueOf(key)), Arg.string("file", String.valueOf(config.getConfigFilePath())), Arg.string("value", String.valueOf(plain(written))), Arg.text("range", range), Arg.string("default", String.valueOf(plain(fallback))), Arg.string("module", String.valueOf(RUNTIME_NAME))));
     }
 
     /** A number as an operator would write it: no trailing zeros, no exponent. */
