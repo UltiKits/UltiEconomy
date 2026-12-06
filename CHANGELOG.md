@@ -5,7 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [4.0.0-SNAPSHOT]
+## [4.0.0] - 2026-12-07
 
 - Requires Paper 26.3, Java 25 and UltiTools-API 7.1.0 or later (`api-version: 710`). Vault remains required (tested with 1.7.3). Optional PlaceholderAPI integration requires 2.12.3 or later.
 - Ships English and Chinese MiniMessage catalogues. Manually port any old `lang/` edits using [the migration table](docs/migration-6x-to-7x.md) into `plugins/UltiTools/pluginConfig/UltiTools-Economy/messages/<locale>.yml`; convert template placeholders and formatting to MiniMessage. Use `language: auto` for client locales and `fallback-language` for the console.

@@ -94,18 +94,18 @@ tax:
 
 ## Dependencies / 依赖
 
-- **Paper 26.3, Java 25, and UltiTools-API 7.1.0 or later**
+- **UltiTools-API 7.1.0 or later**
 - **Vault 1.7.3** (required) - Economy API framework
 - **PlaceholderAPI 2.12.3 or later** (optional) - Placeholder support
 
 ## Upgrading From 3.x / 从 3.x 升级
 
 1. Stop the server and back up the previous plugin and module JARs, `plugins/UltiTools/`, the economy database (including any external SQL database), and player and world data. Keep the matching backups together.
-2. Update Paper, Java, UltiTools, Vault and, if installed, PlaceholderAPI. Replace the module JAR and start the server. Verify the Vault provider and check an existing balance before reopening the server to players.
+2. Update UltiTools, Vault and, if installed, PlaceholderAPI. Replace the module JAR and start the server. Verify the Vault provider and check an existing balance before reopening the server to players.
 3. To migrate customised `lang/` text, use [the old text to message key table](docs/migration-6x-to-7x.md). Copy your overrides into `plugins/UltiTools/pluginConfig/UltiTools-Economy/messages/<locale>.yml` and convert the format and placeholders to MiniMessage. Run `/ul reload UltiTools-Economy` to apply changes. Old `lang/` files are not imported.
 4. For per-player language, set `language: auto` in `plugins/UltiTools/config.yml`; set `fallback-language` for the console and logs, and run `/ul reload`. The old default currency names `Coins` and `金币` follow the recipient's language without being written back. Custom currency names and legacy `&` colours are retained.
 
-Rollback requires stopping the server and restoring the matched pre-upgrade JARs, config and data backups. Older servers cannot read item data saved by the 7.x/Paper 26.3 stack; do not downgrade in place using upgraded player or world data.
+Rollback requires stopping the server and restoring the matched pre-upgrade JARs, config and data backups. Older servers cannot read item data saved by UltiTools-API 7.x; do not downgrade in place using upgraded player or world data.
 
 升级前停服，备份旧 JAR、`plugins/UltiTools/`、经济数据库和玩家／世界数据。升级后核对 Vault 提供方与已有余额。自定义 `lang/` 文案按对照表迁到 `messages/<locale>.yml` 并改为 MiniMessage；旧文件不会自动导入。回滚时停服恢复同一时间点的备份，不使用新版写过的物品数据。
 
