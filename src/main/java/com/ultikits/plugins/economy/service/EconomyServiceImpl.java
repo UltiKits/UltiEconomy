@@ -21,6 +21,7 @@ import com.ultikits.ultitools.interfaces.DataOperator;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.util.List;
 import java.util.UUID;
@@ -70,7 +71,7 @@ public class EconomyServiceImpl implements EconomyService {
         List<PlayerAccountEntity> results = dataOperator.query()
                 .where("uuid").eq(playerUuid.toString())
                 .list();
-        return results.isEmpty() ? null : results.get(0);
+        return firstWallet(results, playerUuid, "primary account");
     }
 
     @Override
@@ -85,8 +86,30 @@ public class EconomyServiceImpl implements EconomyService {
                 .cash(config.getInitialCash())
                 .bank(0.0)
                 .build();
-        dataOperator.insert(account);
-        return account;
+        account.setId(PrimaryWalletMerge.createdAccountId(playerUuid.toString()));
+        return insertWallet(dataOperator, account, () -> getAccount(playerUuid));
+    }
+
+    private <T> T firstWallet(List<T> rows, UUID player, String wallet) {
+        if (rows.size() > 1) {
+            plugin.getLogger().warn("Duplicate wallets for " + player + " (" + wallet + "), using the first row");
+        }
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private static <T extends BaseDataEntity<String>> T insertWallet(
+            DataOperator<T> operator, T row, Supplier<T> lookup) {
+        try {
+            operator.insert(row);
+            return row;
+        } catch (RuntimeException failure) {
+            // Another server may have inserted this wallet since the initial lookup.
+            T winner = lookup.get();
+            if (winner == null) {
+                throw failure;
+            }
+            return winner;
+        }
     }
 
     @Override
@@ -340,7 +363,7 @@ public class EconomyServiceImpl implements EconomyService {
                 .where("uuid").eq(playerUuid.toString())
                 .and("currency_id").eq(currencyId)
                 .list();
-        return results.isEmpty() ? null : results.get(0);
+        return firstWallet(results, playerUuid, currencyId);
     }
 
     @Override
@@ -366,8 +389,9 @@ public class EconomyServiceImpl implements EconomyService {
                 .cash(initialCash)
                 .bank(0.0)
                 .build();
-        currencyDataOperator.insert(balance);
-        return balance;
+        String key = playerUuid + ":" + currencyId;
+        balance.setId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString());
+        return insertWallet(currencyDataOperator, balance, () -> getBalance(playerUuid, currencyId));
     }
 
     @Override
@@ -646,7 +670,7 @@ public class EconomyServiceImpl implements EconomyService {
      */
     private <T extends BaseDataEntity<String>> TransferReceipt inTransaction(
             DataOperator<T> operator, Supplier<TransferReceipt> transfer) {
-        try {
+        try (var ignored = SqliteWrites.acquire(operator)) {
             return operator.transaction((java.util.concurrent.Callable<TransferReceipt>) transfer::get);
         } catch (TransferAborted aborted) {
             return TransferReceipt.creditFailed();
