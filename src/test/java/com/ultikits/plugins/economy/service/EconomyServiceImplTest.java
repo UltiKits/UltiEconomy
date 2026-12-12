@@ -115,6 +115,22 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
                 .build();
     }
 
+    @Test
+    void displayNeverPromisesUnavailableCash() {
+        config.setCurrencySymbol("$");
+        for (double cash : new double[]{0.30 - 0.10, 0.196}) {
+            var account = makeAccount(PLAYER_UUID, "Steve", cash, 0);
+            mockQueryReturns(PLAYER_UUID, account);
+            assertThat(service.formatAmount(cash)).isEqualTo("$0.19");
+            assertThat(service.formatAmount(cash, "gems")).isEqualTo("G0.19");
+            assertThat(service.formatAmount(cash, "unknown")).isEqualTo("0.19");
+            assertThat(service.takeCash(PLAYER_UUID, 0.20)).isFalse();
+            assertThat(service.takeCash(PLAYER_UUID, 0.19)).isTrue();
+            assertThat(account.getCash()).isEqualTo(cash - 0.19);
+        }
+        assertThat(service.formatAmount(0.29)).isEqualTo("$0.29");
+    }
+
     @Nested
     @DisplayName("Account Operations")
     class AccountOps {

@@ -21,6 +21,8 @@ import com.ultikits.ultitools.interfaces.DataOperator;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.util.List;
 import java.util.UUID;
@@ -298,9 +300,16 @@ public class EconomyServiceImpl implements EconomyService {
         }) != null;
     }
 
+    private String formatNumber(double amount) {
+        // Never advertise a fraction of a cent as spendable. Keep the stored balance intact.
+        return Double.isFinite(amount)
+                ? decimalFormat.format(BigDecimal.valueOf(amount).setScale(2, RoundingMode.DOWN))
+                : decimalFormat.format(amount);
+    }
+
     @Override
     public String formatAmount(double amount) {
-        return config.getCurrencySymbol() + decimalFormat.format(amount);
+        return config.getCurrencySymbol() + formatNumber(amount);
     }
 
     // --- Currency-aware methods ---
@@ -610,10 +619,10 @@ public class EconomyServiceImpl implements EconomyService {
         if (currencyManager != null) {
             CurrencyDefinition def = currencyManager.getCurrency(currencyId);
             if (def != null) {
-                return def.getSymbol() + decimalFormat.format(amount);
+                return def.getSymbol() + formatNumber(amount);
             }
         }
-        return decimalFormat.format(amount);
+        return formatNumber(amount);
     }
 
     @Override
