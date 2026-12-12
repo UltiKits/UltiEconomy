@@ -17,6 +17,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.Arrays;
+
 @CmdExecutor(
         permission = "ultieconomy.note",
         description = "economy.command.note.description",
@@ -49,16 +51,7 @@ public class NoteCommand extends BaseCommandExecutor {
         double amount = parseAmount(player, amountStr);
         if (amount <= 0) return;
 
-        String currencyId = economyService.getPrimaryCurrencyId();
-        if (!economyService.takeCash(player.getUniqueId(), amount)) {
-            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_balance");
-            return;
-        }
-
-        ItemStack note = noteFactory.createNote(currencyId, amount, player.getUniqueId(), player.getName(), player);
-        player.getInventory().addItem(note);
-        String formatted = economyService.formatAmount(amount);
-        EconomyText.send(messages, player, "economy.note.created", Arg.component("amount", LegacyConfigText.text(formatted)));
+        issueNote(player, amount, economyService.getPrimaryCurrencyId(), true);
     }
 
     @CmdMapping(format = "<amount> <currency>")
@@ -75,16 +68,32 @@ public class NoteCommand extends BaseCommandExecutor {
             EconomyText.send(messages, player, "economy.error.currency_not_found");
             return;
         }
-        String resolvedId = currency.getId();
+        issueNote(player, amount, currency.getId(), false);
+    }
 
-        if (!economyService.takeCash(player.getUniqueId(), amount, resolvedId)) {
+    private void issueNote(Player player, double amount, String currencyId, boolean useDefaultFormat) {
+        var inventory = player.getInventory();
+        ItemStack note = noteFactory.createNote(currencyId, amount, player.getUniqueId(), player.getName(), player);
+        boolean hasSpace = Arrays.stream(inventory.getStorageContents()).anyMatch(slot ->
+                slot == null || slot.isEmpty() || (slot.isSimilar(note) && slot.getAmount() < slot.getMaxStackSize()));
+        if (!hasSpace || !inventory.addItem(note.clone()).isEmpty()) {
+            EconomyText.send(messages, player, "economy.note.inventory_full");
+            return;
+        }
+
+        // Stage one note on the server thread so failed delivery never requires a wallet refund.
+        boolean paid = false;
+        try {
+            paid = economyService.takeCash(player.getUniqueId(), amount, currencyId);
+        } finally {
+            if (!paid) inventory.removeItem(note);
+        }
+        if (!paid) {
             EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_balance");
             return;
         }
 
-        ItemStack note = noteFactory.createNote(resolvedId, amount, player.getUniqueId(), player.getName(), player);
-        player.getInventory().addItem(note);
-        String formatted = economyService.formatAmount(amount, resolvedId);
+        String formatted = useDefaultFormat ? economyService.formatAmount(amount) : economyService.formatAmount(amount, currencyId);
         EconomyText.send(messages, player, "economy.note.created", Arg.component("amount", LegacyConfigText.text(formatted)));
     }
 

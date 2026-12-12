@@ -28,12 +28,17 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 @UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = @ConfigOverride(
         module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
@@ -56,6 +61,38 @@ class NoteCommandTest {
         assertThat(economy.setCash(player.getUniqueId(), 2000, "gems")).isTrue();
         while (player.nextComponentMessage() != null) {
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"500", "20 gems"})
+    void fullStorageRefusesIssuance(String arguments, ServerMock server) {
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < 36; slot++) {
+            inventory.setItem(slot, new ItemStack(Material.STONE, 64));
+        }
+        var before = inventory.getContents();
+        dispatch(server, arguments);
+        assertUntouchedBalances();
+        assertThat(inventory.getContents()).containsExactly(before);
+        assertThat(player.getWorld().getEntitiesByClass(org.bukkit.entity.Item.class)).isEmpty();
+        message("economy.note.inventory_full");
+    }
+
+    @Test
+    void rejectedInsertionDoesNotCharge() {
+        var recipient = spy(player);
+        var inventory = spy(player.getInventory());
+        doReturn(inventory).when(recipient).getInventory();
+        doAnswer(call -> {
+            var leftovers = new HashMap<Integer, ItemStack>();
+            leftovers.put(0, call.getArgument(0));
+            return leftovers;
+        }).when(inventory).addItem(any(ItemStack.class));
+
+        command.onCreateCurrencyNote(recipient, "20", "gems");
+        assertUntouchedBalances();
+        assertThat(inventory.isEmpty()).isTrue();
+        message("economy.note.inventory_full");
     }
 
     @ParameterizedTest
