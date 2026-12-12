@@ -53,7 +53,8 @@ class PayCommandTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"abc,invalid_amount", "0,amount_not_positive", "-50,amount_not_positive"})
+    @CsvSource({"9007199254740993,invalid_amount", "100.000000000000001,invalid_amount",
+            "abc,invalid_amount", "0,amount_not_positive", "-50,amount_not_positive"})
     void bothFormsRefuseInvalidAmounts(String amount, String key, ServerMock server) {
         dispatch(server, target.getName() + " " + amount);
         assertReply("economy.error." + key);
