@@ -106,8 +106,12 @@ public class VaultEconomyProvider implements Economy {
         if (economyService.hasAccount(player.getUniqueId())) {
             return false;
         }
-        economyService.getOrCreateAccount(player.getUniqueId(), player.getName());
-        return true;
+        try {
+            economyService.getOrCreateAccount(player.getUniqueId(), player.getName());
+            return true;
+        } catch (EconomyService.InvalidInitialCashException ignored) {
+            return false;
+        }
     }
 
     @Override

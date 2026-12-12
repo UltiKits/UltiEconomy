@@ -82,7 +82,7 @@ public class EconomyServiceImpl implements EconomyService {
         account = PlayerAccountEntity.builder()
                 .uuid(playerUuid.toString())
                 .playerName(playerName)
-                .cash(initialBalance(config.getInitialCash()))
+                .cash(initialBalance(config.getInitialCash(), null))
                 .bank(0.0)
                 .build();
         dataOperator.insert(account);
@@ -363,7 +363,7 @@ public class EconomyServiceImpl implements EconomyService {
         balance = CurrencyBalanceEntity.builder()
                 .uuid(playerUuid.toString())
                 .currencyId(currencyId)
-                .cash(initialBalance(initialCash))
+                .cash(initialBalance(initialCash, currencyId))
                 .bank(0.0)
                 .build();
         currencyDataOperator.insert(balance);
@@ -620,9 +620,12 @@ public class EconomyServiceImpl implements EconomyService {
     /** How many times one balance change is attempted when another writer keeps changing the row. */
     private static final int MAX_WRITE_ATTEMPTS = 3;
 
-    private static double initialBalance(double cash) {
+    private double initialBalance(double cash, String currencyId) {
         if (!Double.isFinite(cash)) {
-            throw new IllegalArgumentException("initial-cash must be finite");
+            boolean primary = currencyId == null;
+            var failure = new InvalidInitialCashException(primary ? getPrimaryCurrencyId() : currencyId, cash);
+            logWriteFailed(primary, Text.plain(failure.getMessage()));
+            throw failure;
         }
         return cash;
     }
