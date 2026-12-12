@@ -28,6 +28,11 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.ServicePriority;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.UUID;
 
 @UltiToolsModule
@@ -58,9 +63,7 @@ public class UltiEconomy extends UltiToolsPlugin {
         if (currencyManager == null) {
             synchronized (this) {
                 if (currencyManager == null) {
-                    File currenciesFile = getConfigFile("config/currencies.yml");
-                    YamlConfiguration yaml = YamlConfiguration.loadConfiguration(currenciesFile);
-                    CurrencyManager created = new CurrencyManager(yaml);
+                    CurrencyManager created = new CurrencyManager(loadCurrencies());
                     // config.yml owns the primary currency's name and symbol (UltiKits/UltiEconomy#32).
                     EconomyConfig config = getConfig(EconomyConfig.class);
                     if (config != null) {
@@ -71,6 +74,24 @@ public class UltiEconomy extends UltiToolsPlugin {
             }
         }
         return currencyManager;
+    }
+
+    private YamlConfiguration loadCurrencies() {
+        String path = "config/currencies.yml";
+        File file = getConfigFile(path);
+        if (!Files.notExists(file.toPath())) {
+            return YamlConfiguration.loadConfiguration(file);
+        }
+
+        // Services can be constructed before UltiTools copies the bundled config to disk.
+        try (InputStream bundled = UltiEconomy.class.getResourceAsStream("/" + path)) {
+            if (bundled == null) {
+                throw new IllegalStateException("Missing bundled " + path);
+            }
+            return YamlConfiguration.loadConfiguration(new InputStreamReader(bundled, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read bundled " + path, e);
+        }
     }
 
     public MoneyNoteFactory getMoneyNoteFactory() {
