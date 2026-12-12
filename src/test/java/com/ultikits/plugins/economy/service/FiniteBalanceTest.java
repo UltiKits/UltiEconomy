@@ -57,8 +57,23 @@ class FiniteBalanceTest extends LiveEconomy {
             var response = vault.depositPlayer(player, amount);
             assertThat(response.transactionSuccess()).isFalse();
             assertThat(response.errorMessage).contains("Invalid amount");
+            assertThat(response.balance).isEqualTo(1e308);
+            assertThat(response.amount).isZero();
             assertThat(rows.getAll().getFirst().getCash()).isEqualTo(1e308);
         }
+    }
+
+    @Test
+    void vaultRejectsNaNWithdrawal() {
+        world.seedAccount(id, "Player", 1000, 0);
+        OfflinePlayer player = mock(OfflinePlayer.class);
+        when(player.getUniqueId()).thenReturn(id);
+        var vault = new VaultEconomyProvider(world.service, world.config, world.plugin);
+        var response = vault.withdrawPlayer(player, Double.NaN);
+        assertThat(response.transactionSuccess()).isFalse();
+        assertThat(response.amount).isZero();
+        assertThat(response.balance).isEqualTo(1000);
+        assertThat(world.service.getCash(id)).isEqualTo(1000);
     }
 
     @Test
