@@ -95,6 +95,27 @@ public class EconomyServiceImpl implements EconomyService {
     }
 
     @Override
+    public boolean createAccountIfAbsent(UUID playerUuid, String playerName) {
+        if (hasAccount(playerUuid)) {
+            return false;
+        }
+
+        // Competing inserts must use the same primary key, even across servers.
+        String uuid = playerUuid.toString();
+        var account = new PlayerAccountEntity(uuid, playerName, config.getInitialCash(), 0.0);
+        account.setId(PrimaryWalletMerge.createdAccountId(uuid));
+        try {
+            dataOperator.insert(account);
+            return true;
+        } catch (RuntimeException failure) {
+            if (hasAccount(playerUuid)) {
+                return false;
+            }
+            throw failure;
+        }
+    }
+
+    @Override
     public double getCash(UUID playerUuid) {
         PlayerAccountEntity account = getAccount(playerUuid);
         return account != null ? account.getCash() : 0.0;
