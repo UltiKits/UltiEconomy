@@ -16,6 +16,8 @@ import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.mockito.invocation.Invocation;
 
@@ -46,6 +48,40 @@ import static org.mockito.Mockito.when;
 class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final String CONFIG_FILE = "config/config.yml";
+
+    private static final String PRIMARY = "currencies:\n  credits: {primary: true}\n";
+
+    @ParameterizedTest
+    @CsvSource({".inf,1000", "-.inf,1000", ".nan,1000", "-1,1000", "0,0", "42.5,42.5"})
+    void primaryInitialCash(String value, double expected) {
+        EconomyConfig config = new EconomyConfig();
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader("initial-cash: " + value));
+        config.setInitialCash(yaml.getDouble("initial-cash"));
+
+        assertThat(config.getInitialCash()).isEqualTo(expected);
+        List<String> warnings = warningsMentioning("initial-cash", bootWith(config, yaml, "en", PRIMARY));
+        if (expected == 1000) {
+            assertThat(warnings).singleElement().asString().contains("credits", CONFIG_FILE, "default 1000 ");
+        } else {
+            assertThat(warnings).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({".inf,0,true", "-.inf,0,true", ".nan,0,true", "-1,0,true", "0,0,false", "42.5,42.5,false"})
+    void secondaryInitialCash(String value, double expected, boolean refused) {
+        String yaml = PRIMARY + "  gems: {initial-cash: " + value + "}\n";
+        CurrencyManager currencies = new CurrencyManager(YamlConfiguration.loadConfiguration(new StringReader(yaml)));
+
+        assertThat(currencies.getCurrency("gems").getInitialCash()).isEqualTo(expected);
+        List<String> warnings = warningsMentioning("initial-cash",
+                bootWith(new EconomyConfig(), new YamlConfiguration(), "en", yaml));
+        if (refused) {
+            assertThat(warnings).singleElement().asString().contains("currencies.gems.initial-cash", "currencies.yml", "default 0 ");
+        } else {
+            assertThat(warnings).isEmpty();
+        }
+    }
 
     @Nested
     @DisplayName("tax.enabled (UltiEconomy#16)")
