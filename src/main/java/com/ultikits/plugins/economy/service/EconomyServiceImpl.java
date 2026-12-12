@@ -115,7 +115,7 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean setCash(UUID playerUuid, double amount) {
         lastChangeBusy.set(false); // the answer belongs to this change, not to an earlier one on this thread
-        if (amount < 0) {
+        if (amount < 0 || !isFinite(amount)) {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
@@ -127,7 +127,7 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean setBank(UUID playerUuid, double amount) {
         lastChangeBusy.set(false); // the answer belongs to this change, not to an earlier one on this thread
-        if (amount < 0) {
+        if (amount < 0 || !isFinite(amount)) {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
@@ -139,7 +139,7 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean addCash(UUID playerUuid, double amount) {
         lastChangeBusy.set(false); // the answer belongs to this change, not to an earlier one on this thread
-        if (amount <= 0) {
+        if (amount <= 0 || !isFinite(amount)) {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
@@ -151,7 +151,7 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean addBank(UUID playerUuid, double amount) {
         lastChangeBusy.set(false); // the answer belongs to this change, not to an earlier one on this thread
-        if (amount <= 0) {
+        if (amount <= 0 || !isFinite(amount)) {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
@@ -627,6 +627,11 @@ public class EconomyServiceImpl implements EconomyService {
 
     /** How many times one balance change is attempted when another writer keeps changing the row. */
     private static final int MAX_WRITE_ATTEMPTS = 3;
+    /** True for every value a balance column can hold: NaN and the infinities cannot be stored. */
+    private static boolean isFinite(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
+    }
+
 
     /** Whether the last change on this thread gave up under contention; see {@link #isLastChangeBusy()} (static: test instances skip field initialisers, and the flag is per thread anyway). */
     private static final ThreadLocal<Boolean> lastChangeBusy = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -772,6 +777,13 @@ public class EconomyServiceImpl implements EconomyService {
             double cash = money.cash(row);
             double bank = money.bank(row);
             if (!change.apply(row)) {
+                money.restore(row, cash, bank);
+                return null;
+            }
+            if (!isFinite(money.cash(row)) || !isFinite(money.bank(row))) {
+                // Two finite operands can still overflow a double. A stored infinity makes every read of
+                // the account table throw, so the change is refused and the row left as it was
+                // (UltiKits/UltiEconomy#73).
                 money.restore(row, cash, bank);
                 return null;
             }
