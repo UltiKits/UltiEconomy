@@ -255,6 +255,14 @@ public class EconomyServiceImpl implements EconomyService {
         return TransferReceipt.completed(received, tax);
     }
 
+    private static boolean acceptsDeposit(double updatedBank, double maxBalance) {
+        if (!Double.isFinite(updatedBank)) {
+            lastFailure.set(Failure.INVALID);
+            return false;
+        }
+        return maxBalance <= 0 || updatedBank <= maxBalance;
+    }
+
     @Override
     public boolean depositToBank(UUID playerUuid, double amount) {
         if (!beginChange(amount) || amount <= 0) {
@@ -265,11 +273,12 @@ public class EconomyServiceImpl implements EconomyService {
         }
         double maxBalance = config.getMaxBankBalance();
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            if (a.getCash() < amount || (maxBalance > 0 && a.getBank() + amount > maxBalance)) {
+            double updatedBank = a.getBank() + amount;
+            if (a.getCash() < amount || !acceptsDeposit(updatedBank, maxBalance)) {
                 return false;
             }
             a.setCash(a.getCash() - amount);
-            a.setBank(a.getBank() + amount);
+            a.setBank(updatedBank);
             return true;
         }) != null;
     }
@@ -559,11 +568,12 @@ public class EconomyServiceImpl implements EconomyService {
         }
         double maxBalance = def != null ? def.getMaxBankBalance() : -1;
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            if (b.getCash() < amount || (maxBalance > 0 && b.getBank() + amount > maxBalance)) {
+            double updatedBank = b.getBank() + amount;
+            if (b.getCash() < amount || !acceptsDeposit(updatedBank, maxBalance)) {
                 return false;
             }
             b.setCash(b.getCash() - amount);
-            b.setBank(b.getBank() + amount);
+            b.setBank(updatedBank);
             return true;
         }) != null;
     }
