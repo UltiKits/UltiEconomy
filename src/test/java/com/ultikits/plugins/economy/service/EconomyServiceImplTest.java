@@ -1455,12 +1455,21 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
         PluginLogger logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
         var first = makeAccount(PLAYER_UUID, "First", 700, 0);
-        first.setId(UUID.randomUUID().toString());
+        var second = makeAccount(PLAYER_UUID, "Second", 1000, 0);
+        String firstId = UUID.randomUUID().toString();
+        String secondId = UUID.randomUUID().toString();
+        first.setId(firstId);
+        second.setId(secondId);
         mockQueryReturns(PLAYER_UUID, first);
-        when(query.list()).thenReturn(List.of(first, makeAccount(PLAYER_UUID, "Second", 1000, 0)));
+        when(query.list()).thenReturn(List.of(first, second));
         assertThat(service.getOrCreateAccount(PLAYER_UUID, "First")).isSameAs(first);
+        assertThat(first.getCash()).isEqualTo(700);
+        assertThat(second.getCash()).isEqualTo(1000);
+        assertThat(first.getId()).isEqualTo(firstId);
+        assertThat(second.getId()).isEqualTo(secondId);
         verify(logger).warn(contains(PLAYER_UUID.toString()));
-        verify(dataOperator, never()).insert(any());
+        verify(dataOperator).query();
+        verifyNoMoreInteractions(dataOperator);
     }
 
     @Test
