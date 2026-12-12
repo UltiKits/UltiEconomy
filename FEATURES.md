@@ -192,7 +192,9 @@ supports offline targets via `Bukkit#getOfflinePlayer`.
 
 For secondary currencies, write `initial-cash`, `min-deposit` and `max-bank-balance` as YAML
 numbers without quotes. At startup, each nonnumeric value (including quoted numbers) logs
-one warning naming the file, currency, setting, written value and fallback. Missing settings
+one warning naming the file, currency, setting, parsed value and fallback. For example,
+`off` appears as `false` and `{amount: 25}` appears as `{amount=25}`. Bukkit treats explicit
+YAML nulls (`null`, `~` or a blank value) as missing keys. Missing settings
 use the same defaults silently, 0 for starting cash and minimum deposit and -1 for the bank
 cap (UltiKits/UltiEconomy#98).
 

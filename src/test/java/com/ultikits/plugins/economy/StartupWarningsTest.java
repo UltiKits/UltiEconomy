@@ -288,6 +288,25 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
     }
 
     @Test
+    void secondaryCurrencyWarningsShowParsedValues() {
+        String yaml = """
+                currencies:
+                  coins:
+                    primary: true
+                  gems:
+                    initial-cash: {amount: 25}
+                    min-deposit: off
+                """;
+        List<String> warnings = warningsMentioning("config/currencies.yml",
+                bootWith(new EconomyConfig(), new YamlConfiguration(), "en", yaml));
+
+        assertThat(warnings).hasSize(2);
+        assertThat(warnings.get(0)).contains("currencies.gems.initial-cash", "{amount=25}")
+                .doesNotContain("MemorySection");
+        assertThat(warnings.get(1)).contains("currencies.gems.min-deposit", "false");
+    }
+
+    @Test
     void secondaryCurrencyTextAmountsWarnOncePerSetting() {
         String yaml = """
                 currencies:

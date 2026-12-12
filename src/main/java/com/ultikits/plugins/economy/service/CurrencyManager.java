@@ -7,6 +7,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 public class CurrencyManager {
 
@@ -91,8 +92,17 @@ public class CurrencyManager {
     private void checkNumber(ConfigurationSection section, String key, double fallback) {
         Object raw = section.get(key);
         if (raw != null && !(raw instanceof Number)) {
-            nonNumericSettings.add(new NonNumericSetting(section.getCurrentPath() + "." + key, raw.toString(), fallback));
+            nonNumericSettings.add(new NonNumericSetting(section.getCurrentPath() + "." + key, describeValue(raw), fallback));
         }
+    }
+
+    private static String describeValue(Object value) {
+        if (value instanceof ConfigurationSection mapping) {
+            return mapping.getValues(false).entrySet().stream()
+                    .map(entry -> entry.getKey() + "=" + describeValue(entry.getValue()))
+                    .collect(Collectors.joining(", ", "{", "}"));
+        }
+        return String.valueOf(value);
     }
 
     public List<NonNumericSetting> getNonNumericSettings() {
