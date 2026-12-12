@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalDouble;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,8 +77,8 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
     class ErrorMessageLanguageTests {
 
         private List<String> failures(VaultEconomyProvider p) {
-            when(economyService.takeCash(PLAYER_UUID, 50.0)).thenReturn(false);
-            when(economyService.addCash(PLAYER_UUID, 50.0)).thenReturn(false);
+            when(economyService.takeCashWithBalance(PLAYER_UUID, 50.0)).thenReturn(OptionalDouble.empty());
+            when(economyService.addCashWithBalance(PLAYER_UUID, 50.0)).thenReturn(OptionalDouble.empty());
             return Arrays.asList(
                     p.withdrawPlayer(offlinePlayer, 50.0).errorMessage,
                     p.withdrawPlayer(offlinePlayer, -1.0).errorMessage,
@@ -252,8 +253,7 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("withdrawPlayer success")
         void withdrawSuccess() {
-            when(economyService.takeCash(PLAYER_UUID, 300.0)).thenReturn(true);
-            when(economyService.getCash(PLAYER_UUID)).thenReturn(700.0);
+            when(economyService.takeCashWithBalance(PLAYER_UUID, 300.0)).thenReturn(OptionalDouble.of(700.0));
 
             EconomyResponse response = provider.withdrawPlayer(offlinePlayer, 300.0);
             assertThat(response.transactionSuccess()).isTrue();
@@ -264,7 +264,7 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("withdrawPlayer failure — insufficient funds")
         void withdrawFailure() {
-            when(economyService.takeCash(PLAYER_UUID, 5000.0)).thenReturn(false);
+            when(economyService.takeCashWithBalance(PLAYER_UUID, 5000.0)).thenReturn(OptionalDouble.empty());
             when(economyService.getCash(PLAYER_UUID)).thenReturn(100.0);
 
             EconomyResponse response = provider.withdrawPlayer(offlinePlayer, 5000.0);
@@ -281,8 +281,7 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("withdrawPlayer with world delegates to non-world version")
         void withdrawWithWorld() {
-            when(economyService.takeCash(PLAYER_UUID, 200.0)).thenReturn(true);
-            when(economyService.getCash(PLAYER_UUID)).thenReturn(800.0);
+            when(economyService.takeCashWithBalance(PLAYER_UUID, 200.0)).thenReturn(OptionalDouble.of(800.0));
 
             EconomyResponse response = provider.withdrawPlayer(offlinePlayer, "world", 200.0);
             assertThat(response.transactionSuccess()).isTrue();
@@ -296,8 +295,7 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("depositPlayer success")
         void depositSuccess() {
-            when(economyService.addCash(PLAYER_UUID, 500.0)).thenReturn(true);
-            when(economyService.getCash(PLAYER_UUID)).thenReturn(1500.0);
+            when(economyService.addCashWithBalance(PLAYER_UUID, 500.0)).thenReturn(OptionalDouble.of(1500.0));
 
             EconomyResponse response = provider.depositPlayer(offlinePlayer, 500.0);
             assertThat(response.transactionSuccess()).isTrue();
@@ -308,7 +306,7 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("depositPlayer failure")
         void depositFailure() {
-            when(economyService.addCash(PLAYER_UUID, 500.0)).thenReturn(false);
+            when(economyService.addCashWithBalance(PLAYER_UUID, 500.0)).thenReturn(OptionalDouble.empty());
             when(economyService.getCash(PLAYER_UUID)).thenReturn(1000.0);
 
             EconomyResponse response = provider.depositPlayer(offlinePlayer, 500.0);
@@ -325,8 +323,7 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("depositPlayer with world delegates to non-world version")
         void depositWithWorld() {
-            when(economyService.addCash(PLAYER_UUID, 300.0)).thenReturn(true);
-            when(economyService.getCash(PLAYER_UUID)).thenReturn(1300.0);
+            when(economyService.addCashWithBalance(PLAYER_UUID, 300.0)).thenReturn(OptionalDouble.of(1300.0));
 
             EconomyResponse response = provider.depositPlayer(offlinePlayer, "world", 300.0);
             assertThat(response.transactionSuccess()).isTrue();

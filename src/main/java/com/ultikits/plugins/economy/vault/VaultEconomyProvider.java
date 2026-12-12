@@ -192,11 +192,11 @@ public class VaultEconomyProvider implements Economy {
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_withdraw"));
         }
-        boolean success = economyService.takeCash(player.getUniqueId(), amount);
-        double balance = economyService.getCash(player.getUniqueId());
-        if (success) {
-            return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
+        var written = economyService.takeCashWithBalance(player.getUniqueId(), amount);
+        if (written.isPresent()) {
+            return new EconomyResponse(amount, written.getAsDouble(), ResponseType.SUCCESS, "");
         }
+        double balance = economyService.getCash(player.getUniqueId());
         return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.insufficient_funds")));
     }
 
@@ -230,11 +230,11 @@ public class VaultEconomyProvider implements Economy {
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_deposit"));
         }
-        boolean success = economyService.addCash(player.getUniqueId(), amount);
-        double balance = economyService.getCash(player.getUniqueId());
-        if (success) {
-            return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
+        var written = economyService.addCashWithBalance(player.getUniqueId(), amount);
+        if (written.isPresent()) {
+            return new EconomyResponse(amount, written.getAsDouble(), ResponseType.SUCCESS, "");
         }
+        double balance = economyService.getCash(player.getUniqueId());
         return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.deposit_failed")));
     }
 
