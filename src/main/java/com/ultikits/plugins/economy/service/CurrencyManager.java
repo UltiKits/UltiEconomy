@@ -10,6 +10,8 @@ import java.util.function.Supplier;
 
 public class CurrencyManager {
 
+    public static final double DEFAULT_INITIAL_CASH = 0.0;
+    private final Map<String, Double> refusedInitialCash = new LinkedHashMap<>();
     private final Map<String, CurrencyDefinition> currencies = new LinkedHashMap<>();
     private final String primaryCurrencyId;
     private final ConfigurationSection primarySection;
@@ -40,11 +42,16 @@ public class CurrencyManager {
                 refusedBankCaps.add(new AbstractMap.SimpleImmutableEntry<>(id, bankCap));
                 bankCap = EconomyConfig.DEFAULT_MAX_BANK_BALANCE;
             }
+            double initialCash = cs.getDouble("initial-cash", DEFAULT_INITIAL_CASH);
+            if (!primary && !EconomyConfig.isUsableInitialCash(initialCash)) {
+                refusedInitialCash.put(id, initialCash);
+                initialCash = DEFAULT_INITIAL_CASH;
+            }
             CurrencyDefinition def = CurrencyDefinition.builder()
                     .id(id)
                     .displayName(cs.getString("display-name", id))
                     .symbol(cs.getString("symbol", ""))
-                    .initialCash(cs.getDouble("initial-cash", 0.0))
+                    .initialCash(initialCash)
                     .bankEnabled(cs.getBoolean("bank-enabled", false))
                     .minDeposit(cs.getDouble("min-deposit", 0.0))
                     .maxBankBalance(bankCap)
@@ -66,6 +73,10 @@ public class CurrencyManager {
         }
         this.primaryCurrencyId = foundPrimary;
         this.primarySection = foundSection;
+    }
+
+    public Map<String, Double> getRefusedInitialCash() {
+        return Collections.unmodifiableMap(refusedInitialCash);
     }
 
     /**
