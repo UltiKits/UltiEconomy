@@ -40,6 +40,7 @@ import java.util.function.ToDoubleFunction;
 public class InterestService {
 
     private UltiToolsPlugin plugin;
+    private final UltiEconomy owner;
     private EconomyService economyService;
     private EconomyConfig config;
     private DataOperator<PlayerAccountEntity> dataOperator;
@@ -60,7 +61,8 @@ public class InterestService {
         this.config = plugin.getConfig(EconomyConfig.class);
         this.dataOperator = plugin.getDataOperator(PlayerAccountEntity.class);
         this.currencyDataOperator = plugin.getDataOperator(CurrencyBalanceEntity.class);
-        this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
+        this.owner = (UltiEconomy) plugin;
+        this.currencyManager = owner.getCurrencyManager();
     }
 
     /**
@@ -93,7 +95,7 @@ public class InterestService {
         var online = Bukkit.getOnlinePlayers().stream()
                 .map(player -> player.getUniqueId().toString()).collect(Collectors.toSet());
         payments.submit(scheduler.async(), () -> distributeInterest(terms, (uuid, notification) -> {
-            if (online.contains(uuid)) {
+            if (!owner.isUnloading() && online.contains(uuid)) {
                 global.execute(notification);
             }
         }));
@@ -133,8 +135,11 @@ public class InterestService {
 
     private void distributeInterest(Terms terms, BiConsumer<String, Runnable> notify) {
         // Primary currency interest
-        List<PlayerAccountEntity> accounts = WalletScan.read(dataOperator);
+        List<PlayerAccountEntity> accounts = WalletScan.read(dataOperator, owner::isUnloading);
         for (PlayerAccountEntity account : accounts) {
+            if (owner.isUnloading()) {
+                return;
+            }
             double interest = pay(dataOperator, account, PlayerAccountEntity::getCash, PlayerAccountEntity::getBank,
                     PlayerAccountEntity::setBank, row -> terms.creditFor(row.getBank(), terms.primaryCap()));
             if (interest > 0) {
@@ -143,12 +148,15 @@ public class InterestService {
         }
 
         // Per-currency interest
-        if (currencyDataOperator == null || currencyManager == null) {
+        if (owner.isUnloading() || currencyDataOperator == null || currencyManager == null) {
             return;
         }
 
-        List<CurrencyBalanceEntity> currencyBalances = WalletScan.read(currencyDataOperator);
+        List<CurrencyBalanceEntity> currencyBalances = WalletScan.read(currencyDataOperator, owner::isUnloading);
         for (CurrencyBalanceEntity balance : currencyBalances) {
+            if (owner.isUnloading()) {
+                return;
+            }
             // The primary currency is paid once, above, on the account row -- its only wallet, the
             // bank balance /bank, /money, /eco check and Vault show. A per-currency row for it is no
             // longer created (UltiKits/UltiEconomy#25); should one exist it earns nothing.
@@ -210,9 +218,13 @@ public class InterestService {
             if (interest <= 0) {
                 return 0;
             }
-            setBank.accept(current, before + interest);
             boolean written;
             try (var ignored = SqliteWrites.acquire(operator)) {
+                // Unload may have started while the scan or a competing transfer held us up.
+                if (owner.isUnloading()) {
+                    return 0;
+                }
+                setBank.accept(current, before + interest);
                 written = operator.updateIf(current, where("cash", readCash), where("bank", before));
             } catch (RuntimeException e) {
                 setBank.accept(current, before);
