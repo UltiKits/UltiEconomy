@@ -100,10 +100,10 @@ entry. Every key is now an ASCII key present in both catalogues, so the lines fo
 
 ## Deposit
 
-For both primary and named currencies, deposits and withdrawals must move the requested
-decimal amount exactly between cash and bank. If either resulting balance would round or
-overflow in storage, the player sees `Invalid amount` in English and both balances stay
-unchanged (#102).
+For deposits and withdrawals in both primary and named currencies, cash and bank
+balances must each change by exactly the parsed amount received by the service.
+If either resulting balance would round or overflow in storage, the player sees
+`Invalid amount` in English and both balances stay unchanged (#102).
 
 `DepositCommand` — class-level `@CmdExecutor(permission = "ultieconomy.deposit", alias =
 {"deposit", "ck"})`. Gated at the method body by `EconomyConfig#isBankEnabled` for the
