@@ -45,15 +45,16 @@ class ReloadKeepsOneTaskTest {
         assertThat(economy.setBank(uuid, 1000)).isTrue();
         var clock = new TestTime(server);
         var interest = InterestService.class.getMethod("payInterestIfEnabled").getAnnotation(Scheduled.class);
-        var update = LeaderboardService.class.getMethod("refreshAll").getAnnotation(Scheduled.class);
+        var update = LeaderboardService.class.getMethod("scheduleRefresh").getAnnotation(Scheduled.class);
 
         clock.advanceTicksFor(1, update);
+        WorkerTicks.finish(server, () -> leaderboard.getPlayerRank(uuid) == 1);
         assertThat(leaderboard.getPlayerRank(uuid)).isEqualTo(1);
         var challenger = UUID.randomUUID();
         economy.getOrCreateAccount(challenger, "Challenger");
         assertThat(economy.setCash(challenger, 10000)).isTrue();
 
-        clock.advanceTicksFor(4, interest);
+        clock.advanceTicksFor(2, interest);
         reload(server, 2);
         clock.advanceTicksFor(5, interest);
         reload(server, 2);
@@ -61,8 +62,9 @@ class ReloadKeepsOneTaskTest {
         clock.advanceTicksFor(9, update);
         assertThat(leaderboard.getPlayerRank(challenger)).isEqualTo(-1);
         clock.advanceTicksFor(2, update);
+        WorkerTicks.finish(server, () -> leaderboard.getPlayerRank(challenger) == 1);
         assertThat(leaderboard.getPlayerRank(challenger)).isEqualTo(1);
-        clock.advanceTicksFor(18, interest);
+        clock.advanceTicksFor(16, interest);
         assertThat(economy.getBank(uuid)).isEqualTo(1000);
         clock.advanceTicksFor(1, interest);
         WorkerTicks.finish(server, () -> economy.getBank(uuid) == 1030);
