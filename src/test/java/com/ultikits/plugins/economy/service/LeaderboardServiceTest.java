@@ -82,6 +82,16 @@ class LeaderboardServiceTest {
     }
 
     @Test
+    void nullCurrencyFallsBackBeforeAndAfterRefresh() {
+        assertThat(service.getTopPlayers(10, null)).isEmpty();
+        assertThat(service.getPlayerRank(UUID_RICH, null)).isEqualTo(-1);
+        when(dataOperator.getAll()).thenReturn(List.of(PlayerAccountEntity.builder().uuid(UUID_RICH.toString()).build()));
+        service.refreshAll();
+        assertThat(service.getTopPlayers(10, null)).isEqualTo(service.getTopPlayers(10));
+        assertThat(service.getPlayerRank(UUID_RICH, null)).isOne();
+    }
+
+    @Test
     void failedSecondaryScanKeepsPreviousSnapshot() {
         var first = PlayerAccountEntity.builder().uuid(UUID_RICH.toString()).build();
         when(dataOperator.getAll()).thenReturn(List.of(first), List.of());

@@ -26,7 +26,7 @@ public class LeaderboardService {
 
     private record Rankings(List<LeaderboardEntry> primary, Map<String, List<LeaderboardEntry>> currencies) {
         List<LeaderboardEntry> forCurrency(String id) {
-            var entries = currencies.get(id);
+            var entries = id == null ? null : currencies.get(id);
             return entries == null || entries.isEmpty() ? primary : entries;
         }
     }
