@@ -84,7 +84,10 @@ of the seven has a `format = "help"`/bare-argument `@CmdMapping` site to begin w
 
 ## Command amounts
 
-All commands with an `<amount>` argument parse it as a decimal before converting it to
+Commands check their prerequisites first. With `bank.enabled: false`, `/deposit <amount>`
+and `/withdraw <amount>` report `Bank feature is not enabled` in English before parsing the amount.
+
+When a command reaches `<amount>` validation, it parses the decimal before converting it to
 the wallet's `double` representation (`CommandAmount#parse`, #99). The decimal value must
 survive conversion unchanged. For example, `5.40` and `54e-1` both represent `5.4`, while
 `100.000000000000001` would become `100`. The latter returns `Invalid amount` in English
