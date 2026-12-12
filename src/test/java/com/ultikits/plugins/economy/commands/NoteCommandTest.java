@@ -30,6 +30,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -42,7 +43,7 @@ import static org.mockito.Mockito.spy;
 
 @UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = @ConfigOverride(
         module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies",
-        value = "{coins: {display-name: Coins, primary: true}, gems: {display-name: Gems, symbol: G}}"))
+        value = "{coins: {display-name: Coins, primary: true}, gems: {display-name: Gems, symbol: G, bank-enabled: true}}"))
 class NoteCommandTest {
     @Autowired private UltiEconomy module;
     @Autowired private NoteCommand command;
@@ -133,17 +134,28 @@ class NoteCommandTest {
         var sender = player.getUniqueId();
         var receiver = server.addPlayer().getUniqueId();
         for (String currency : new String[]{"coins", "gems"}) {
-            assertThat(economy.takeCash(sender, amount, currency)).isFalse();
-            assertThat(economy.addCash(sender, amount, currency)).isFalse();
-            assertThat(economy.setCash(sender, amount, currency)).isFalse();
-            assertThat(economy.takeBank(sender, amount, currency)).isFalse();
-            assertThat(economy.addBank(sender, amount, currency)).isFalse();
-            assertThat(economy.setBank(sender, amount, currency)).isFalse();
-            assertThat(economy.depositToBank(sender, amount, currency)).isFalse();
-            assertThat(economy.withdrawFromBank(sender, amount, currency)).isFalse();
-            assertThat(economy.transfer(sender, receiver, amount, currency)).isFalse();
+            assertThat(economy.depositToBank(sender, 500, currency)).as("fund %s bank", currency).isTrue();
+            assertThat(economy.setCash(receiver, 800, currency)).isTrue();
+            assertThat(economy.setBank(receiver, 300, currency)).isTrue();
+
+            assertRejected(sender, receiver, currency, economy.takeCash(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.addCash(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.setCash(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.takeBank(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.addBank(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.setBank(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.depositToBank(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.withdrawFromBank(sender, amount, currency));
+            assertRejected(sender, receiver, currency, economy.transfer(sender, receiver, amount, currency));
         }
-        assertUntouchedBalances();
+    }
+
+    private void assertRejected(UUID sender, UUID receiver, String currency, boolean accepted) {
+        assertThat(accepted).isFalse();
+        assertThat(economy.getCash(sender, currency)).isEqualTo(1500);
+        assertThat(economy.getBank(sender, currency)).isEqualTo(500);
+        assertThat(economy.getCash(receiver, currency)).isEqualTo(800);
+        assertThat(economy.getBank(receiver, currency)).isEqualTo(300);
     }
 
     @ParameterizedTest
