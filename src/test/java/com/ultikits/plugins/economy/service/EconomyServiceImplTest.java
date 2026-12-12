@@ -1433,4 +1433,56 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
     private static String zhText(String key) {
         return CatalogueText.text("zh", key);
     }
+
+    private <T extends com.ultikits.ultitools.abstracts.data.BaseDataEntity<String>>
+    Map<String, T> enforcePrimaryKey(DataOperator<T> operator) {
+        Map<String, T> rows = new HashMap<>();
+        doAnswer(call -> {
+            T row = call.getArgument(0);
+            if (row.getId() == null) {
+                row.setId(UUID.randomUUID().toString());
+            }
+            if (rows.putIfAbsent(row.getId(), row) != null) {
+                throw new IllegalStateException("Duplicate key");
+            }
+            return null;
+        }).when(operator).insert(any());
+        return rows;
+    }
+
+    @Test
+    void concurrentLegacyDuplicatesAreReportedWithoutCombiningCash() {
+        PluginLogger logger = mock(PluginLogger.class);
+        when(plugin.getLogger()).thenReturn(logger);
+        var first = makeAccount(PLAYER_UUID, "First", 700, 0);
+        first.setId(UUID.randomUUID().toString());
+        mockQueryReturns(PLAYER_UUID, first);
+        when(query.list()).thenReturn(List.of(first, makeAccount(PLAYER_UUID, "Second", 1000, 0)));
+        assertThat(service.getOrCreateAccount(PLAYER_UUID, "First")).isSameAs(first);
+        verify(logger).warn(contains(PLAYER_UUID.toString()));
+        verify(dataOperator, never()).insert(any());
+    }
+
+    @Test
+    void concurrentAccountCreation() {
+        mockQueryReturns(PLAYER_UUID, null);
+        Map<String, PlayerAccountEntity> rows = enforcePrimaryKey(dataOperator);
+        PlayerAccountEntity first = service.getOrCreateAccount(PLAYER_UUID, "First");
+        first.setCash(700);
+        when(query.list()).thenReturn(List.of(), List.of(first));
+        assertThat(service.getOrCreateAccount(PLAYER_UUID, "Second")).isSameAs(first);
+        assertThat(rows).hasSize(1);
+    }
+
+    @Test
+    void concurrentCurrencyCreation() {
+        mockCurrencyQueryReturns(PLAYER_UUID, "gold", null);
+        enforcePrimaryKey(currencyDataOperator);
+        CurrencyBalanceEntity first = service.getOrCreateBalance(PLAYER_UUID, "First", "gold");
+        when(currencyQuery.list()).thenReturn(List.of(), List.of(first));
+        assertThat(service.getOrCreateBalance(PLAYER_UUID, "Second", "gold")).isSameAs(first);
+        mockCurrencyQueryReturns(PLAYER_UUID, "gems", null);
+        assertThat(service.getOrCreateBalance(PLAYER_UUID, "First", "gems").getId())
+                .isNotEqualTo(first.getId());
+    }
 }
