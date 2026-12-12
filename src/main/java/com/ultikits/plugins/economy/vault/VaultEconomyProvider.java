@@ -169,20 +169,34 @@ public class VaultEconomyProvider implements Economy {
         return false;
     }
 
+    private EconomyResponse unchangedBalance(OfflinePlayer player) {
+        var account = economyService.getAccount(player.getUniqueId());
+        if (account == null) {
+            return new EconomyResponse(0, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.player_not_found"));
+        }
+        return new EconomyResponse(0, account.getCash(), ResponseType.SUCCESS, "");
+    }
+
     // ========================
     // Withdraw operations
     // ========================
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, double amount) {
+        if (!Double.isFinite(amount)) {
+            return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.invalid_amount"));
+        }
+        if (amount == 0) {
+            return unchangedBalance(player);
+        }
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_withdraw"));
         }
-        boolean success = economyService.takeCash(player.getUniqueId(), amount);
-        double balance = economyService.getCash(player.getUniqueId());
-        if (success) {
-            return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
+        var written = economyService.takeCashWithBalance(player.getUniqueId(), amount);
+        if (written.isPresent()) {
+            return new EconomyResponse(amount, written.getAsDouble(), ResponseType.SUCCESS, "");
         }
+        double balance = economyService.getCash(player.getUniqueId());
         return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.insufficient_funds")));
     }
 
@@ -207,14 +221,20 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, double amount) {
+        if (!Double.isFinite(amount)) {
+            return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.invalid_amount"));
+        }
+        if (amount == 0) {
+            return unchangedBalance(player);
+        }
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_deposit"));
         }
-        boolean success = economyService.addCash(player.getUniqueId(), amount);
-        double balance = economyService.getCash(player.getUniqueId());
-        if (success) {
-            return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
+        var written = economyService.addCashWithBalance(player.getUniqueId(), amount);
+        if (written.isPresent()) {
+            return new EconomyResponse(amount, written.getAsDouble(), ResponseType.SUCCESS, "");
         }
+        double balance = economyService.getCash(player.getUniqueId());
         return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.deposit_failed")));
     }
 
