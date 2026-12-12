@@ -23,6 +23,9 @@ public interface EconomyService {
 
     PlayerAccountEntity getOrCreateAccount(UUID playerUuid, String playerName);
 
+    /** Returns true only if this call inserted the primary account. */
+    boolean createAccountIfAbsent(UUID playerUuid, String playerName);
+
     boolean hasAccount(UUID playerUuid);
 
     double getCash(UUID playerUuid);

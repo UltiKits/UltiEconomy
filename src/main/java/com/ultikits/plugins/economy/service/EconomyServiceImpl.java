@@ -16,6 +16,7 @@ import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.entities.WhereCondition;
+import com.ultikits.ultitools.interfaces.Cached;
 import com.ultikits.ultitools.interfaces.DataOperator;
 
 import org.bukkit.Bukkit;
@@ -92,6 +93,41 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean hasAccount(UUID playerUuid) {
         return getAccount(playerUuid) != null;
+    }
+
+    @Override
+    public boolean createAccountIfAbsent(UUID playerUuid, String playerName) {
+        if (!(dataOperator instanceof Cached)) {
+            return insertAccountIfAbsent(playerUuid, playerName);
+        }
+        // JSON silently ignores duplicate keys. Its transaction locks from the first read.
+        try {
+            return dataOperator.transaction(() -> insertAccountIfAbsent(playerUuid, playerName));
+        } catch (RuntimeException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new DataAccessException(ErrorCode.TRANSACTION_FAILED, "Account creation failed", failure);
+        }
+    }
+
+    private boolean insertAccountIfAbsent(UUID playerUuid, String playerName) {
+        if (hasAccount(playerUuid)) {
+            return false;
+        }
+
+        // Competing inserts must use the same primary key, even across servers.
+        String uuid = playerUuid.toString();
+        var account = new PlayerAccountEntity(uuid, playerName, initialBalance(config.getInitialCash(), null), 0.0);
+        account.setId(PrimaryWalletMerge.createdAccountId(uuid));
+        try {
+            dataOperator.insert(account);
+            return true;
+        } catch (RuntimeException failure) {
+            if (hasAccount(playerUuid)) {
+                return false;
+            }
+            throw failure;
+        }
     }
 
     @Override

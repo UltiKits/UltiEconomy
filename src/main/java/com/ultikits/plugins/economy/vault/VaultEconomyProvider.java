@@ -103,12 +103,8 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public boolean createPlayerAccount(OfflinePlayer player) {
-        if (economyService.hasAccount(player.getUniqueId())) {
-            return false;
-        }
         try {
-            economyService.getOrCreateAccount(player.getUniqueId(), player.getName());
-            return true;
+            return economyService.createAccountIfAbsent(player.getUniqueId(), player.getName());
         } catch (EconomyService.InvalidInitialCashException ignored) {
             return false;
         }
