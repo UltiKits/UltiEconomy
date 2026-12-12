@@ -63,7 +63,9 @@ public class WithdrawCommand extends BaseCommandExecutor {
             String formatted = economyService.formatAmount(amount);
             EconomyText.send(messages, player, "economy.withdraw.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_bank_balance");
+            EconomyText.send(messages, player, economyService.isLastChangeInvalid()
+                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                    ? "economy.error.busy" : "economy.error.insufficient_bank_balance");
         }
     }
 
@@ -98,7 +100,9 @@ public class WithdrawCommand extends BaseCommandExecutor {
             String formatted = economyService.formatAmount(amount, resolvedId);
             EconomyText.send(messages, player, "economy.withdraw.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else {
-            EconomyText.send(messages, player, economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.error.insufficient_bank_balance");
+            EconomyText.send(messages, player, economyService.isLastChangeInvalid()
+                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                    ? "economy.error.busy" : "economy.error.insufficient_bank_balance");
         }
     }
 

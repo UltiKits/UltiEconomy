@@ -94,6 +94,15 @@ class EcoAdminCommandTest {
         assertCash(1000, 250);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"NaN", "1e309", "1e308"})
+    void rejectsInvalidCredits(String amount, ServerMock server) {
+        assertThat(economy.setCash(target.getUniqueId(), 1e308)).isTrue();
+        dispatch(server, "give " + target.getName() + " " + amount);
+        reply("economy.error.invalid_amount");
+        assertCash(1e308, 250);
+    }
+
     @Test
     void refusesAnUnknownPlayer(ServerMock server) {
         dispatch(server, "give NoSuchPlayer 100");
