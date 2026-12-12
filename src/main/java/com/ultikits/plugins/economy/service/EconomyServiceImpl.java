@@ -670,7 +670,7 @@ public class EconomyServiceImpl implements EconomyService {
      */
     private <T extends BaseDataEntity<String>> TransferReceipt inTransaction(
             DataOperator<T> operator, Supplier<TransferReceipt> transfer) {
-        try {
+        try (var ignored = SqliteWrites.acquire(operator)) {
             return operator.transaction((java.util.concurrent.Callable<TransferReceipt>) transfer::get);
         } catch (TransferAborted aborted) {
             return TransferReceipt.creditFailed();

@@ -212,7 +212,7 @@ public class InterestService {
             }
             setBank.accept(current, before + interest);
             boolean written;
-            try {
+            try (var ignored = SqliteWrites.acquire(operator)) {
                 written = operator.updateIf(current, where("cash", readCash), where("bank", before));
             } catch (RuntimeException e) {
                 setBank.accept(current, before);
