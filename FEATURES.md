@@ -154,6 +154,9 @@ reads that data back and credits the redeeming player, decrementing the stack by
 sections above, note creation, redemption and help use `Messages` and the English and Chinese
 catalogues. Newly issued item names and lore use the issuer's locale; the note's persistent keys
 and types, not its display text, determine redemption.
+Both creation commands require a finite, positive amount. They reject NaN, either infinity
+and numeric overflow with `Invalid amount` in English before creating an item or charging cash.
+The economy service also rejects non-finite amounts for all cash and bank changes in both wallets.
 Both creation commands check storage space and confirm insertion before charging the wallet.
 If the note does not fit, the player gets a message and keeps their cash. If payment fails,
 the command removes the inserted note. Neither case drops an item or reports success.

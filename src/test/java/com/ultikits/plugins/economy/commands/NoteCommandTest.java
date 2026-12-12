@@ -116,7 +116,8 @@ class NoteCommandTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"abc,invalid_amount", "0,amount_not_positive", "3000,insufficient_balance"})
+    @CsvSource({"abc,invalid_amount", "NaN,invalid_amount", "Infinity,invalid_amount",
+            "-Infinity,invalid_amount", "1e309,invalid_amount", "0,amount_not_positive", "3000,insufficient_balance"})
     void refusesToIssueWithoutTakingCashOrCreatingItems(String amount, String reason, ServerMock server) {
         for (String suffix : new String[]{"", " gems"}) {
             dispatch(server, amount + suffix);
@@ -124,6 +125,25 @@ class NoteCommandTest {
             assertThat(player.getInventory().isEmpty()).isTrue();
             assertUntouchedBalances();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+    void rejectsNonFiniteAmountsInBothWallets(double amount, ServerMock server) {
+        var sender = player.getUniqueId();
+        var receiver = server.addPlayer().getUniqueId();
+        for (String currency : new String[]{"coins", "gems"}) {
+            assertThat(economy.takeCash(sender, amount, currency)).isFalse();
+            assertThat(economy.addCash(sender, amount, currency)).isFalse();
+            assertThat(economy.setCash(sender, amount, currency)).isFalse();
+            assertThat(economy.takeBank(sender, amount, currency)).isFalse();
+            assertThat(economy.addBank(sender, amount, currency)).isFalse();
+            assertThat(economy.setBank(sender, amount, currency)).isFalse();
+            assertThat(economy.depositToBank(sender, amount, currency)).isFalse();
+            assertThat(economy.withdrawFromBank(sender, amount, currency)).isFalse();
+            assertThat(economy.transfer(sender, receiver, amount, currency)).isFalse();
+        }
+        assertUntouchedBalances();
     }
 
     @ParameterizedTest
