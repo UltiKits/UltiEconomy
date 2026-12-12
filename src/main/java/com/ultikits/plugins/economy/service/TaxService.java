@@ -3,6 +3,9 @@ package com.ultikits.plugins.economy.service;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.ultitools.entities.WhereCondition;
+import com.ultikits.ultitools.exceptions.DataAccessException;
+import com.ultikits.ultitools.exceptions.ErrorCode;
+import com.ultikits.ultitools.interfaces.Cached;
 import com.ultikits.ultitools.interfaces.DataOperator;
 
 import java.nio.charset.StandardCharsets;
@@ -63,6 +66,20 @@ public class TaxService {
      */
     public boolean depositToTreasury(double amount, String currencyId) throws IllegalAccessException {
         lastWriteBusy.set(false);
+        if (!(treasuryDataOperator instanceof Cached)) {
+            return deposit(amount, currencyId);
+        }
+        // JSON ignores duplicate inserts, so lock the treasury from the first read through the write.
+        try {
+            return treasuryDataOperator.transaction(() -> deposit(amount, currencyId));
+        } catch (IllegalAccessException | RuntimeException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new DataAccessException(ErrorCode.TRANSACTION_FAILED, "Treasury deposit failed", failure);
+        }
+    }
+
+    private boolean deposit(double amount, String currencyId) throws IllegalAccessException {
         for (int attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
             List<TreasuryEntity> results = treasuryDataOperator.query()
                     .where("currency_id").eq(currencyId)
