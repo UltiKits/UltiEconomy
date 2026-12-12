@@ -1,6 +1,7 @@
 package com.ultikits.plugins.economy.vault;
 
 import com.ultikits.plugins.economy.config.EconomyConfig;
+import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -42,6 +43,32 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
         CatalogueText.bind(plugin, code);
         return new VaultEconomyProvider(economyService, config, plugin);
+    }
+
+    @Test
+    void zeroChangesOnlyReadTheAccount() {
+        var account = PlayerAccountEntity.builder().cash(25.0).build();
+        when(economyService.getAccount(PLAYER_UUID)).thenReturn(account);
+        for (double zero : new double[]{0.0, -0.0}) {
+            for (var result : List.of(provider.withdrawPlayer(offlinePlayer, zero),
+                    provider.depositPlayer(offlinePlayer, zero))) {
+                assertThat(result.type).isEqualTo(EconomyResponse.ResponseType.SUCCESS);
+                assertThat(result.amount).isEqualTo(0.0);
+                assertThat(result.balance).isEqualTo(25.0);
+                assertThat(result.errorMessage).isEmpty();
+            }
+        }
+        verify(economyService, times(4)).getAccount(PLAYER_UUID);
+        verifyNoMoreInteractions(economyService);
+    }
+
+    @Test
+    void invalidAmountsNeverReachStorage() {
+        for (double amount : new double[]{-1, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertThat(provider.withdrawPlayer(offlinePlayer, amount).transactionSuccess()).isFalse();
+            assertThat(provider.depositPlayer(offlinePlayer, amount).transactionSuccess()).isFalse();
+        }
+        verifyNoInteractions(economyService);
     }
 
     @Nested

@@ -169,12 +169,26 @@ public class VaultEconomyProvider implements Economy {
         return false;
     }
 
+    private EconomyResponse unchangedBalance(OfflinePlayer player) {
+        var account = economyService.getAccount(player.getUniqueId());
+        if (account == null) {
+            return new EconomyResponse(0, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.player_not_found"));
+        }
+        return new EconomyResponse(0, account.getCash(), ResponseType.SUCCESS, "");
+    }
+
     // ========================
     // Withdraw operations
     // ========================
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, double amount) {
+        if (!Double.isFinite(amount)) {
+            return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.invalid_amount"));
+        }
+        if (amount == 0) {
+            return unchangedBalance(player);
+        }
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_withdraw"));
         }
@@ -207,6 +221,12 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, double amount) {
+        if (!Double.isFinite(amount)) {
+            return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.invalid_amount"));
+        }
+        if (amount == 0) {
+            return unchangedBalance(player);
+        }
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_deposit"));
         }
