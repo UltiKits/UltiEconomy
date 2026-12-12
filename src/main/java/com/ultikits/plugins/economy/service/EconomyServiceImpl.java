@@ -315,6 +315,7 @@ public class EconomyServiceImpl implements EconomyService {
                 money.restore(row, updatedCash, updatedBank);
                 return true;
             }
+            lastFailure.set(Failure.BANK_FULL);
             return false;
         };
     }
@@ -660,7 +661,7 @@ public class EconomyServiceImpl implements EconomyService {
         return cash;
     }
 
-    private enum Failure { NONE, BUSY, INVALID }
+    private enum Failure { NONE, BUSY, INVALID, BANK_FULL }
 
     private static final ThreadLocal<Failure> lastFailure = ThreadLocal.withInitial(() -> Failure.NONE);
 
@@ -674,6 +675,11 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public boolean isLastChangeBusy() {
         return lastFailure.get() == Failure.BUSY;
+    }
+
+    @Override
+    public boolean isLastChangeBankFull() {
+        return lastFailure.get() == Failure.BANK_FULL;
     }
 
     @Override

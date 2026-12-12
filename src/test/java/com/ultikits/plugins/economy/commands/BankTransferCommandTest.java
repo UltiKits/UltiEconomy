@@ -126,6 +126,18 @@ class BankTransferCommandTest {
     }
 
     @Test
+    void reportsBankLimitForDecimalSumAboveCap(ServerMock server) {
+        module.getConfig(EconomyConfig.class).setMaxBankBalance(1000);
+        assertThat(economy.setCash(wallet, 500)).isTrue();
+        assertThat(economy.setBank(wallet, 899.9300000000001)).isTrue();
+
+        send(server, "deposit 100.07");
+
+        balances(null, 500, 899.9300000000001);
+        message("economy.deposit.bank_full");
+    }
+
+    @Test
     void refusesOverCapEvenWithEnoughCash(ServerMock server) {
         assertThat(economy.setCash(wallet, 5000)).isTrue();
         assertThat(economy.setBank(wallet, 8000)).isTrue();
