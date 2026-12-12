@@ -116,6 +116,7 @@ public class UltiEconomy extends UltiToolsPlugin {
         RemovedConfigKeys.warnIfStillPresent(config, getLogger(), messages);
         // A non-primary currency's bank cap that is neither -1 nor above 0 is refused (UltiKits/UltiEconomy#35).
         StartupWarnings.logRefusedCurrencyBankCaps(getCurrencyManager(), getLogger(), messages);
+        StartupWarnings.logNonNumericSettings(getCurrencyManager(), getLogger(), messages);
         vaultProvider = new VaultEconomyProvider(economyService, config, messages);
 
         Plugin vaultPlugin = Bukkit.getPluginManager().getPlugin("Vault");

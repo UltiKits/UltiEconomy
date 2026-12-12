@@ -144,6 +144,17 @@ public final class StartupWarnings {
         }
     }
 
+    public static void logNonNumericSettings(CurrencyManager currencies, PluginLogger logger, Messages messages) {
+        if (currencies == null || logger == null || messages == null) {
+            return;
+        }
+        for (CurrencyManager.NonNumericSetting setting : currencies.getNonNumericSettings()) {
+            logger.warn(EconomyText.plain(messages, "economy.warn.currency_not_numeric",
+                    Arg.string("setting", setting.path()), Arg.string("file", CURRENCIES_FILE),
+                    Arg.string("value", setting.value()), Arg.string("default", plain(setting.fallback()))));
+        }
+    }
+
     /** A number as an operator would write it: no trailing zeros, no exponent. */
     private static String plain(double value) {
         if (Double.isNaN(value) || Double.isInfinite(value)) {

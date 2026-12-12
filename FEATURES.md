@@ -190,6 +190,12 @@ supports offline targets via `Bukkit#getOfflinePlayer`.
 
 ## Currencies
 
+For secondary currencies, write `initial-cash`, `min-deposit` and `max-bank-balance` as YAML
+numbers without quotes. At startup, each nonnumeric value (including quoted numbers) logs
+one warning naming the file, currency, setting, written value and fallback. Missing settings
+use the same defaults silently, 0 for starting cash and minimum deposit and -1 for the bank
+cap (UltiKits/UltiEconomy#98).
+
 `CurrencyManager`, constructed once per `UltiEconomy` instance from `config/currencies.yml`
 (loaded directly via `YamlConfiguration`, **not** an `@ConfigEntity`/`@ConfigEntry`-bound class —
 the module's only `@ConfigEntity` is `EconomyConfig`, bound to `config/config.yml`). Every
