@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 class JsonTreasuryTest {
     @Test
     void concurrentFirstDepositsKeepBothPayments(@TempDir Path directory) throws Exception {
-        var storage = spy(new SimpleJsonDataOperator<>(directory.toString(), TreasuryEntity.class));
+        var storage = spy(new SimpleJsonDataOperator<>(directory.resolve("treasury").toString(), TreasuryEntity.class));
         var service = new TaxService(new EconomyConfig(), storage);
         var inserts = new CountDownLatch(2);
         doAnswer(call -> {
@@ -43,5 +43,6 @@ class JsonTreasuryTest {
         }
         assertThat(storage.getAll()).hasSize(1);
         assertThat(service.getTreasuryBalance("coins")).isEqualTo(10);
+        assertThat(directory.resolveSibling(directory.getFileName() + ".ultitools-journal")).doesNotExist();
     }
 }
