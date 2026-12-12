@@ -4,6 +4,7 @@ import com.ultikits.plugins.economy.testsupport.EconomyFixtures;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
+import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
@@ -35,6 +36,27 @@ class AtomicTransferTest extends com.ultikits.plugins.economy.testsupport.LiveEc
     private static final UUID FROM = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID TO = UUID.fromString("00000000-0000-0000-0000-000000000002");
     @TempDir Path directory;
+
+    @ParameterizedTest
+    @CsvSource({
+            "coins, 0, 5.40, 0.27, 5.13", "coins, 1000, 5.40, 0.27, 5.13",
+            "gems, 0, 5.40, 0.27, 5.13", "gems, 1000, 5.40, 0.27, 5.13",
+            "coins, 1000, 0.70, 0.035, 0.665", "gems, 1000, 0.70, 0.035, 0.665"
+    })
+    void taxedTransferUsesDecimalAmounts(String id, double receiver, double amount, double tax, double net)
+            throws Exception {
+        Fixture f = new Fixture("gems".equals(id), 1000, receiver);
+        TaxService taxes = new TaxService(new EconomyConfig(),
+                new SimpleJsonDataOperator<>(directory.resolve("treasury").toString(), TreasuryEntity.class));
+        f.service.setTaxService(taxes);
+        TransferReceipt receipt = f.service.transferWithReceipt(FROM, TO, amount, id);
+        assertThat(receipt.isSuccess()).isTrue();
+        assertThat(receipt.getCredited()).isEqualTo(net);
+        assertThat(receipt.getTax()).isEqualTo(tax);
+        assertThat(taxes.getTreasuryBalance(id)).isEqualTo(tax);
+        f.reopen();
+        f.assertCash(1000 - amount, receiver + net);
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

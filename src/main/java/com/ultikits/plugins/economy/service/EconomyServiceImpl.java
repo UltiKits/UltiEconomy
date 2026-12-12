@@ -246,7 +246,7 @@ public class EconomyServiceImpl implements EconomyService {
                 return 0.0;
             }
         }
-        return taxService.calculateTransactionTax(amount);
+        return exactDouble(taxService.calculateTransactionTax(BigDecimal.valueOf(amount)));
     }
 
     @Override
@@ -272,7 +272,10 @@ public class EconomyServiceImpl implements EconomyService {
         if (!Double.isFinite(cash) || !Double.isFinite(delta)) {
             throw new InexactTransfer();
         }
-        BigDecimal expected = BigDecimal.valueOf(cash).add(BigDecimal.valueOf(delta));
+        return exactDouble(BigDecimal.valueOf(cash).add(BigDecimal.valueOf(delta)));
+    }
+
+    private static double exactDouble(BigDecimal expected) {
         double updated = expected.doubleValue();
         if (!Double.isFinite(updated) || BigDecimal.valueOf(updated).compareTo(expected) != 0) {
             throw new InexactTransfer();
@@ -294,7 +297,7 @@ public class EconomyServiceImpl implements EconomyService {
             return TransferReceipt.refused();
         }
         double tax = transactionTax(from, amount);
-        double received = amount - tax;
+        double received = transferCash(amount, -tax);
         // Both conditional writes belong to one storage transaction (#44). A refused credit must
         // abort the callback, not return normally and commit the debit.
         PlayerAccountEntity debited = changeAccount(from, sender, s -> {
@@ -587,7 +590,7 @@ public class EconomyServiceImpl implements EconomyService {
             return TransferReceipt.refused();
         }
         double tax = transactionTax(from, amount);
-        double received = amount - tax;
+        double received = transferCash(amount, -tax);
         // The same transaction boundary as the primary wallet: no compensating third write.
         CurrencyBalanceEntity debited = changeBalance(from, currencyId, sender, s -> {
             if (s.getCash() < amount) {
