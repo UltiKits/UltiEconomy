@@ -23,6 +23,52 @@ class SqliteJobsTest extends LiveEconomy {
     @Autowired private UltiEconomy module;
 
     @Test
+    void depositCanFinishBetweenScanPages() throws Exception {
+        var storage = module.getDataOperator(PlayerAccountEntity.class);
+        var accounts = spy((SQLiteDataOperator<PlayerAccountEntity>) storage);
+        var config = module.getConfig(EconomyConfig.class);
+        var service = EconomyFixtures.economy(module, accounts, config, null, null);
+        var board = EconomyFixtures.leaderboard(config, accounts, null, null);
+        UUID depositor = UUID.randomUUID();
+        service.getOrCreateAccount(depositor, "Depositor");
+        storage.transaction(() -> {
+            for (int i = 0; i < 400; i++) {
+                storage.insert(PlayerAccountEntity.builder().uuid(UUID.randomUUID().toString())
+                        .playerName("Saver" + i).bank(100).build());
+            }
+        });
+        var firstPage = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        doAnswer(call -> {
+            assertThat((int) call.getArgument(0)).isOne();
+            assertThat((int) call.getArgument(1)).isBetween(1, 128);
+            var rows = call.callRealMethod();
+            firstPage.countDown();
+            assertThat(resume.await(5, TimeUnit.SECONDS)).isTrue();
+            return rows;
+        }).when(accounts).page(anyInt(), anyInt(), any(WhereCondition[].class));
+
+        try (var workers = Executors.newSingleThreadExecutor()) {
+            var refresh = workers.submit(board::refreshAll);
+            try {
+                assertThat(firstPage.await(2, TimeUnit.SECONDS)).as("scan released a bounded SQLite page").isTrue();
+                assertThat(service.depositToBank(depositor, 200)).isTrue();
+            } finally {
+                resume.countDown();
+            }
+            refresh.get(10, TimeUnit.SECONDS);
+        }
+        assertThat(board.getTopPlayers(1000)).extracting(LeaderboardService.LeaderboardEntry::getUuid)
+                .containsExactlyInAnyOrderElementsOf(storage.getAll().stream().map(PlayerAccountEntity::getUuid).toList());
+        var interest = EconomyFixtures.interest(module, service, config, accounts, null, null);
+        interest.distributeInterest();
+        verify(accounts, never()).getAll();
+        assertThat(storage.getAll()).filteredOn(row -> row.getPlayerName().startsWith("Saver")
+                && row.getPlayerName().length() > 5).hasSize(400)
+                .allMatch(row -> row.getBank() == 103);
+    }
+
+    @Test
     void interestCannotWriteDuringTransfer() throws Exception {
         var accounts = spy((SQLiteDataOperator<PlayerAccountEntity>) module.getDataOperator(PlayerAccountEntity.class));
         var config = module.getConfig(EconomyConfig.class);
@@ -40,7 +86,7 @@ class SqliteJobsTest extends LiveEconomy {
             var rows = call.callRealMethod();
             scanned.countDown();
             return rows;
-        }).when(accounts).getAll();
+        }).when(accounts).page(anyInt(), anyInt(), any(WhereCondition[].class));
         doAnswer(call -> {
             PlayerAccountEntity row = call.getArgument(0);
             if (row.getUuid().equals(saver.toString())) {

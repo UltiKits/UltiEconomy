@@ -133,7 +133,7 @@ public class InterestService {
 
     private void distributeInterest(Terms terms, BiConsumer<String, Runnable> notify) {
         // Primary currency interest
-        List<PlayerAccountEntity> accounts = dataOperator.getAll();
+        List<PlayerAccountEntity> accounts = WalletScan.read(dataOperator);
         for (PlayerAccountEntity account : accounts) {
             double interest = pay(dataOperator, account, PlayerAccountEntity::getCash, PlayerAccountEntity::getBank,
                     PlayerAccountEntity::setBank, row -> terms.creditFor(row.getBank(), terms.primaryCap()));
@@ -147,7 +147,7 @@ public class InterestService {
             return;
         }
 
-        List<CurrencyBalanceEntity> currencyBalances = currencyDataOperator.getAll();
+        List<CurrencyBalanceEntity> currencyBalances = WalletScan.read(currencyDataOperator);
         for (CurrencyBalanceEntity balance : currencyBalances) {
             // The primary currency is paid once, above, on the account row -- its only wallet, the
             // bank balance /bank, /money, /eco check and Vault show. A per-currency row for it is no

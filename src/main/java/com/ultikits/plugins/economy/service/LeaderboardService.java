@@ -56,14 +56,14 @@ public class LeaderboardService {
 
     // Serialize writers only. Readers retain the previous complete snapshot during either scan.
     private synchronized void rebuild(Collection<CurrencyDefinition> currencies) {
-        List<PlayerAccountEntity> accounts = dataOperator.getAll();
+        List<PlayerAccountEntity> accounts = WalletScan.read(dataOperator);
         var primary = primaryEntries(accounts);
         if (currencies.isEmpty() || currencyDataOperator == null) {
             rankings = new Rankings(primary, rankings.currencies());
             return;
         }
         Map<String, String> nameMap = nameMap(accounts);
-        List<CurrencyBalanceEntity> balances = currencyDataOperator.getAll();
+        List<CurrencyBalanceEntity> balances = WalletScan.read(currencyDataOperator);
         Map<String, List<LeaderboardEntry>> updated = new HashMap<>(rankings.currencies());
         String primaryId = currencyManager.getPrimaryCurrencyId();
         for (CurrencyDefinition currency : currencies) {
@@ -80,7 +80,7 @@ public class LeaderboardService {
      * Refreshes the leaderboard cache from the database.
      */
     public synchronized void refreshLeaderboard() {
-        rankings = new Rankings(primaryEntries(dataOperator.getAll()), rankings.currencies());
+        rankings = new Rankings(primaryEntries(WalletScan.read(dataOperator)), rankings.currencies());
     }
 
     /**
@@ -94,8 +94,8 @@ public class LeaderboardService {
         }
         List<LeaderboardEntry> entries = currencyManager != null
                 && currencyManager.getPrimaryCurrencyId().equals(currencyId)
-                ? primaryEntries(dataOperator.getAll())
-                : currencyEntries(currencyId, currencyDataOperator.getAll(), nameMap(dataOperator.getAll()));
+                ? primaryEntries(WalletScan.read(dataOperator))
+                : currencyEntries(currencyId, WalletScan.read(currencyDataOperator), nameMap(WalletScan.read(dataOperator)));
         Map<String, List<LeaderboardEntry>> updated = new HashMap<>(rankings.currencies());
         updated.put(currencyId, entries);
         rankings = new Rankings(rankings.primary(), Map.copyOf(updated));
