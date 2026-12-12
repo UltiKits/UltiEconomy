@@ -29,11 +29,13 @@ import org.bukkit.plugin.ServicePriority;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
+import java.util.jar.JarFile;
 
 @UltiToolsModule
 public class UltiEconomy extends UltiToolsPlugin {
@@ -83,13 +85,22 @@ public class UltiEconomy extends UltiToolsPlugin {
             return YamlConfiguration.loadConfiguration(file);
         }
 
-        // Services can be constructed before UltiTools copies the bundled config to disk.
-        try (InputStream bundled = UltiEconomy.class.getResourceAsStream("/" + path)) {
-            if (bundled == null) {
-                throw new IllegalStateException("Missing bundled " + path);
+        // Before config extraction, read only this module's defaults. Modules share a class loader.
+        try {
+            Path source = Path.of(UltiEconomy.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (Files.isDirectory(source)) {
+                return YamlConfiguration.loadConfiguration(source.resolve(path).toFile());
             }
-            return YamlConfiguration.loadConfiguration(new InputStreamReader(bundled, StandardCharsets.UTF_8));
-        } catch (IOException e) {
+            try (JarFile jar = new JarFile(source.toFile())) {
+                var entry = jar.getJarEntry(path);
+                if (entry == null) {
+                    throw new IllegalStateException("Missing bundled " + path);
+                }
+                try (var reader = new InputStreamReader(jar.getInputStream(entry), StandardCharsets.UTF_8)) {
+                    return YamlConfiguration.loadConfiguration(reader);
+                }
+            }
+        } catch (IOException | URISyntaxException e) {
             throw new IllegalStateException("Cannot read bundled " + path, e);
         }
     }
