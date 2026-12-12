@@ -7,6 +7,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 public class CurrencyManager {
 
@@ -18,6 +19,10 @@ public class CurrencyManager {
     // config.yml's currency-name and currency-symbol, read live (UltiKits/UltiEconomy#32); null until set
     private Supplier<String> primaryName;
     private Supplier<String> primarySymbol;
+
+    public record NonNumericSetting(String path, String value, double fallback) {}
+
+    private final List<NonNumericSetting> nonNumericSettings = new ArrayList<>();
 
     public CurrencyManager(YamlConfiguration yaml) {
         ConfigurationSection section = yaml.getConfigurationSection("currencies");
@@ -51,6 +56,12 @@ public class CurrencyManager {
                     .primary(primary)
                     .build();
 
+            // Bukkit's getDouble returns the same default for missing keys and non-numbers.
+            if (!primary) {
+                checkNumber(cs, "initial-cash", def.getInitialCash());
+                checkNumber(cs, "min-deposit", def.getMinDeposit());
+                checkNumber(cs, "max-bank-balance", def.getMaxBankBalance());
+            }
             currencies.put(id, def);
             if (def.isPrimary()) {
                 if (foundPrimary != null) {
@@ -76,6 +87,26 @@ public class CurrencyManager {
      */
     public List<Map.Entry<String, Double>> getRefusedBankCaps() {
         return Collections.unmodifiableList(refusedBankCaps);
+    }
+
+    private void checkNumber(ConfigurationSection section, String key, double fallback) {
+        Object raw = section.get(key);
+        if (raw != null && !(raw instanceof Number)) {
+            nonNumericSettings.add(new NonNumericSetting(section.getCurrentPath() + "." + key, describeValue(raw), fallback));
+        }
+    }
+
+    private static String describeValue(Object value) {
+        if (value instanceof ConfigurationSection mapping) {
+            return mapping.getValues(false).entrySet().stream()
+                    .map(entry -> entry.getKey() + "=" + describeValue(entry.getValue()))
+                    .collect(Collectors.joining(", ", "{", "}"));
+        }
+        return String.valueOf(value);
+    }
+
+    public List<NonNumericSetting> getNonNumericSettings() {
+        return Collections.unmodifiableList(nonNumericSettings);
     }
 
     /**

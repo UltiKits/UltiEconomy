@@ -287,6 +287,52 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
         }
     }
 
+    @Test
+    void secondaryCurrencyWarningsShowParsedValues() {
+        String yaml = """
+                currencies:
+                  coins:
+                    primary: true
+                  gems:
+                    initial-cash: {amount: 25}
+                    min-deposit: off
+                """;
+        List<String> warnings = warningsMentioning("config/currencies.yml",
+                bootWith(new EconomyConfig(), new YamlConfiguration(), "en", yaml));
+
+        assertThat(warnings).hasSize(2);
+        assertThat(warnings.get(0)).contains("currencies.gems.initial-cash", "{amount=25}")
+                .doesNotContain("MemorySection");
+        assertThat(warnings.get(1)).contains("currencies.gems.min-deposit", "false");
+    }
+
+    @Test
+    void secondaryCurrencyTextAmountsWarnOncePerSetting() {
+        String yaml = """
+                currencies:
+                  coins:
+                    primary: true
+                  gems:
+                    initial-cash: '-1'
+                    min-deposit: NaN
+                    max-bank-balance: Infinity
+                  tokens:
+                    initial-cash: '25'
+                  points:
+                    initial-cash: 25
+                    min-deposit: 1.5
+                    max-bank-balance: -1
+                """;
+        List<String> warnings = warningsMentioning("config/currencies.yml",
+                bootWith(new EconomyConfig(), new YamlConfiguration(), "en", yaml));
+
+        assertThat(warnings).hasSize(4);
+        assertThat(warnings.get(0)).contains("currencies.gems.initial-cash", "-1", "default 0");
+        assertThat(warnings.get(1)).contains("currencies.gems.min-deposit", "NaN", "default 0");
+        assertThat(warnings.get(2)).contains("currencies.gems.max-bank-balance", "Infinity", "default -1");
+        assertThat(warnings.get(3)).contains("currencies.tokens.initial-cash", "25", "default 0");
+    }
+
     /**
      * UltiKits/UltiEconomy#25 follow-up (maintainer, 2026-09-24: "config.yml governs, warn when they
      * differ"): the primary currency has one wallet, governed by {@code config/config.yml}; a
