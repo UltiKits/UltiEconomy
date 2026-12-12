@@ -38,6 +38,19 @@ class AtomicTransferTest extends com.ultikits.plugins.economy.testsupport.LiveEc
     @TempDir Path directory;
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void receiverOverflowReportsInvalidAndRollsBack(boolean currency) throws Exception {
+        Fixture f = new Fixture(currency, 1e308, 1e308);
+        String id = currency ? "gems" : "coins";
+        TransferReceipt receipt = f.service.transferWithReceipt(FROM, TO, 1e308, id);
+        assertThat(receipt.isSuccess()).isFalse();
+        assertThat(f.service.isLastChangeInvalid()).isTrue();
+        assertThat(receipt.isInexact()).isFalse();
+        f.reopen();
+        f.assertCash(1e308, 1e308);
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "coins, 0, 5.40, 0.27, 5.13", "coins, 1000, 5.40, 0.27, 5.13",
             "gems, 0, 5.40, 0.27, 5.13", "gems, 1000, 5.40, 0.27, 5.13",
@@ -79,6 +92,7 @@ class AtomicTransferTest extends com.ultikits.plugins.economy.testsupport.LiveEc
         Fixture f = new Fixture(currency, sender, receiver);
         assertThat(currency ? f.service.transfer(FROM, TO, amount, "gems")
                 : f.service.transfer(FROM, TO, amount)).isFalse();
+        assertThat(f.service.isLastChangeInvalid()).isFalse();
         f.assertCash(sender, receiver);
         f.reopen();
         f.assertCash(sender, receiver);

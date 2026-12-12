@@ -262,15 +262,13 @@ public class EconomyServiceImpl implements EconomyService {
 
     // Check the decimal values that round-trip through storage on every conditional-write attempt.
     private static double transferCash(double cash, double delta) {
-        if (!Double.isFinite(cash) || !Double.isFinite(delta)) {
-            throw new InexactTransfer();
-        }
         return exactDouble(BigDecimal.valueOf(cash).add(BigDecimal.valueOf(delta)));
     }
 
     private static double exactDouble(BigDecimal expected) {
         double updated = expected.doubleValue();
-        if (!Double.isFinite(updated) || BigDecimal.valueOf(updated).compareTo(expected) != 0) {
+        // Let change() classify overflow and restore the row before any write.
+        if (Double.isFinite(updated) && BigDecimal.valueOf(updated).compareTo(expected) != 0) {
             throw new InexactTransfer();
         }
         return updated;
