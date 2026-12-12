@@ -22,6 +22,7 @@ import com.ultikits.ultitools.interfaces.DataOperator;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.util.List;
 import java.util.UUID;
@@ -266,6 +267,23 @@ public class EconomyServiceImpl implements EconomyService {
         return receipt;
     }
 
+    // Check the decimal values that round-trip through storage on every conditional-write attempt.
+    private static double transferCash(double cash, double delta) {
+        if (!Double.isFinite(cash) || !Double.isFinite(delta)) {
+            throw new InexactTransfer();
+        }
+        BigDecimal expected = BigDecimal.valueOf(cash).add(BigDecimal.valueOf(delta));
+        double updated = expected.doubleValue();
+        if (!Double.isFinite(updated) || BigDecimal.valueOf(updated).compareTo(expected) != 0) {
+            throw new InexactTransfer();
+        }
+        return updated;
+    }
+
+    private static final class InexactTransfer extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
     private TransferReceipt transferAccounts(UUID from, UUID to, double amount) {
         PlayerAccountEntity sender = getAccount(from);
         if (sender == null || sender.getCash() < amount) {
@@ -283,14 +301,14 @@ public class EconomyServiceImpl implements EconomyService {
             if (s.getCash() < amount) {
                 return false;
             }
-            s.setCash(s.getCash() - amount);
+            s.setCash(transferCash(s.getCash(), -amount));
             return true;
         });
         if (debited == null) {
             return TransferReceipt.refused();
         }
         if (!credited(() -> changeAccount(to, receiver, r -> {
-            r.setCash(r.getCash() + received);
+            r.setCash(transferCash(r.getCash(), received));
             return true;
         }), true)) {
             throw new TransferAborted();
@@ -575,14 +593,14 @@ public class EconomyServiceImpl implements EconomyService {
             if (s.getCash() < amount) {
                 return false;
             }
-            s.setCash(s.getCash() - amount);
+            s.setCash(transferCash(s.getCash(), -amount));
             return true;
         });
         if (debited == null) {
             return TransferReceipt.refused();
         }
         if (!credited(() -> changeBalance(to, currencyId, receiver, r -> {
-            r.setCash(r.getCash() + received);
+            r.setCash(transferCash(r.getCash(), received));
             return true;
         }), false)) {
             throw new TransferAborted();
@@ -684,6 +702,8 @@ public class EconomyServiceImpl implements EconomyService {
             DataOperator<T> operator, Supplier<TransferReceipt> transfer) {
         try {
             return operator.transaction((java.util.concurrent.Callable<TransferReceipt>) transfer::get);
+        } catch (InexactTransfer inexact) {
+            return TransferReceipt.inexact();
         } catch (TransferAborted aborted) {
             return TransferReceipt.creditFailed();
         } catch (RuntimeException failure) {
@@ -707,6 +727,8 @@ public class EconomyServiceImpl implements EconomyService {
     private boolean credited(Supplier<?> credit, boolean accountRow) {
         try {
             return credit.get() != null;
+        } catch (InexactTransfer inexact) {
+            throw inexact;
         } catch (RuntimeException e) {
             lastChangeBusy.set(false);
             logWriteFailed(accountRow, Text.plain(String.valueOf(e.getMessage())));

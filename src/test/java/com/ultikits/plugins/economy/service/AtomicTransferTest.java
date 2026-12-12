@@ -38,6 +38,32 @@ class AtomicTransferTest extends com.ultikits.plugins.economy.testsupport.LiveEc
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void exactDecimalTransferSurvivesReopening(boolean currency) throws Exception {
+        Fixture f = new Fixture(currency, 0.3, 0.1);
+        String id = currency ? "gems" : "coins";
+        assertThat(f.service.transfer(FROM, TO, 0.2, id)).isTrue();
+        f.reopen();
+        f.assertCash(0.1, 0.3);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "false, 1e20, 0, 1", "true, 1e20, 0, 1",
+            "false, 100, 1e20, 1", "true, 100, 1e20, 1",
+            "false, 1e16, 0, 1.5", "true, 100, 1e16, 1.5"
+    })
+    void transferRequiresExactWalletChanges(boolean currency, double sender, double receiver, double amount)
+            throws Exception {
+        Fixture f = new Fixture(currency, sender, receiver);
+        assertThat(currency ? f.service.transfer(FROM, TO, amount, "gems")
+                : f.service.transfer(FROM, TO, amount)).isFalse();
+        f.assertCash(sender, receiver);
+        f.reopen();
+        f.assertCash(sender, receiver);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void successfulTransferSurvivesReopeningWithoutAFlush(boolean currency) throws Exception {
         Fixture f = new Fixture(currency);
         assertThat(f.transfer()).isTrue();
@@ -98,20 +124,24 @@ class AtomicTransferTest extends com.ultikits.plugins.economy.testsupport.LiveEc
         private EconomyServiceImpl service;
 
         Fixture(boolean currency) throws Exception {
+            this(currency, 1000, 0);
+        }
+
+        Fixture(boolean currency, double sender, double receiver) throws Exception {
             this.currency = currency;
             reopen();
             accounts.transaction((Callable<Void>) () -> {
                 accounts.insert(PlayerAccountEntity.builder().uuid(FROM.toString()).playerName("Sender")
-                        .cash(1000).bank(0).build());
+                        .cash(sender).bank(0).build());
                 accounts.insert(PlayerAccountEntity.builder().uuid(TO.toString()).playerName("Receiver")
-                        .cash(0).bank(0).build());
+                        .cash(receiver).bank(0).build());
                 return null;
             });
             balances.transaction((Callable<Void>) () -> {
                 balances.insert(CurrencyBalanceEntity.builder().uuid(FROM.toString()).currencyId("gems")
-                        .cash(1000).bank(0).build());
+                        .cash(sender).bank(0).build());
                 balances.insert(CurrencyBalanceEntity.builder().uuid(TO.toString()).currencyId("gems")
-                        .cash(0).bank(0).build());
+                        .cash(receiver).bank(0).build());
                 return null;
             });
         }
