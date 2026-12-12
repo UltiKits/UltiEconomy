@@ -106,4 +106,9 @@ public interface EconomyService {
     default boolean isLastChangeBusy() {
         return false;
     }
+
+    /** Whether the last change on this thread refused a non-finite amount or balance. */
+    default boolean isLastChangeInvalid() {
+        return false;
+    }
 }

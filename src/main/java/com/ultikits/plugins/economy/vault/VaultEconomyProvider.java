@@ -175,6 +175,9 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public EconomyResponse withdrawPlayer(OfflinePlayer player, double amount) {
+        if (!Double.isFinite(amount)) {
+            return new EconomyResponse(0, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.invalid_amount"));
+        }
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_withdraw"));
         }
@@ -183,7 +186,9 @@ public class VaultEconomyProvider implements Economy {
         if (success) {
             return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
         }
-        return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.insufficient_funds")));
+        return new EconomyResponse(amount, balance, ResponseType.FAILURE, EconomyText.plain(messages,
+                economyService.isLastChangeInvalid() ? "economy.error.invalid_amount"
+                        : economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.vault.insufficient_funds"));
     }
 
     @Override
@@ -207,6 +212,9 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public EconomyResponse depositPlayer(OfflinePlayer player, double amount) {
+        if (!Double.isFinite(amount)) {
+            return new EconomyResponse(0, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.invalid_amount"));
+        }
         if (amount < 0) {
             return new EconomyResponse(amount, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.vault.negative_deposit"));
         }
@@ -215,7 +223,9 @@ public class VaultEconomyProvider implements Economy {
         if (success) {
             return new EconomyResponse(amount, balance, ResponseType.SUCCESS, "");
         }
-        return new EconomyResponse(amount, balance, ResponseType.FAILURE, (economyService.isLastChangeBusy() ? EconomyText.plain(messages, "economy.error.busy") : EconomyText.plain(messages, "economy.vault.deposit_failed")));
+        return new EconomyResponse(amount, balance, ResponseType.FAILURE, EconomyText.plain(messages,
+                economyService.isLastChangeInvalid() ? "economy.error.invalid_amount"
+                        : economyService.isLastChangeBusy() ? "economy.error.busy" : "economy.vault.deposit_failed"));
     }
 
     @Override
