@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
@@ -21,8 +22,6 @@ import com.ultikits.ultitools.interfaces.DataOperator;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.util.List;
 import java.util.OptionalDouble;
@@ -314,10 +313,7 @@ public class EconomyServiceImpl implements EconomyService {
     }
 
     private String formatNumber(double amount) {
-        // Never advertise a fraction of a cent as spendable. Keep the stored balance intact.
-        return Double.isFinite(amount)
-                ? decimalFormat.format(BigDecimal.valueOf(amount).setScale(2, RoundingMode.DOWN))
-                : decimalFormat.format(amount);
+        return decimalFormat.format(AmountFormat.truncate(amount));
     }
 
     @Override

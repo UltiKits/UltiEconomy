@@ -259,7 +259,8 @@ and `handleTopPlaceholder` (5 unscoped: `cash`/`bank`/`total`/`cash_formatted`/`
 branches re-dispatched per named currency via a `<currencyId>_<type>` prefix; 2 leaderboard-only:
 `top_name_<N>`/`top_balance_<N>`), catalogued below as 8 rows — the 5 currency-scoped branches
 share `handleCurrencyPlaceholder`'s logic exactly and are bundled into one row rather than
-restated five times.
+restated five times. All monetary placeholders truncate to two decimals, including leaderboard
+balances. Raw values omit the currency symbol and grouping separators.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
