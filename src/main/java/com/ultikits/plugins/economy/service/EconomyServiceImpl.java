@@ -16,6 +16,7 @@ import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.entities.WhereCondition;
+import com.ultikits.ultitools.interfaces.Cached;
 import com.ultikits.ultitools.interfaces.DataOperator;
 
 import org.bukkit.Bukkit;
@@ -96,6 +97,20 @@ public class EconomyServiceImpl implements EconomyService {
 
     @Override
     public boolean createAccountIfAbsent(UUID playerUuid, String playerName) {
+        if (!(dataOperator instanceof Cached)) {
+            return insertAccountIfAbsent(playerUuid, playerName);
+        }
+        // JSON silently ignores duplicate keys. Its transaction locks from the first read.
+        try {
+            return dataOperator.transaction(() -> insertAccountIfAbsent(playerUuid, playerName));
+        } catch (RuntimeException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new DataAccessException(ErrorCode.TRANSACTION_FAILED, "Account creation failed", failure);
+        }
+    }
+
+    private boolean insertAccountIfAbsent(UUID playerUuid, String playerName) {
         if (hasAccount(playerUuid)) {
             return false;
         }

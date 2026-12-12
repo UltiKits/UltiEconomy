@@ -6,19 +6,52 @@ import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.vault.VaultEconomyProvider;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
 import com.ultikits.ultitools.text.Messages;
 import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-class VaultAccountCreationTest {
+class VaultAccountCreationTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
+    @Test
+    void jsonReportsOnlyOneCreator(@TempDir Path directory) throws Exception {
+        var accounts = new SimpleJsonDataOperator<>(directory.toString(), PlayerAccountEntity.class);
+        var plugin = mock(UltiEconomy.class);
+        when(plugin.getConfig(EconomyConfig.class)).thenReturn(new EconomyConfig());
+        when(plugin.getDataOperator(PlayerAccountEntity.class)).thenReturn(accounts);
+        var service = spy(new EconomyServiceImpl(plugin, mock(Messages.class)));
+        var uuid = UUID.randomUUID();
+        var reads = new CountDownLatch(2);
+        doAnswer(call -> {
+            var row = call.callRealMethod();
+            reads.countDown();
+            // Let both empty snapshots overlap unless storage serializes the reads.
+            reads.await(2, TimeUnit.SECONDS);
+            return row;
+        }).when(service).getAccount(uuid);
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> service.createAccountIfAbsent(uuid, "First"));
+            var second = pool.submit(() -> service.createAccountIfAbsent(uuid, "Second"));
+            boolean created = first.get(10, TimeUnit.SECONDS);
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(!created);
+            assertThat(accounts.getAll()).singleElement().extracting(PlayerAccountEntity::getPlayerName)
+                    .isEqualTo(created ? "First" : "Second");
+        }
+    }
+
     @Test
     void onlyTheCallerThatStoredTheRowReportsCreation() {
         var plugin = mock(UltiEconomy.class);
