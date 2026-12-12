@@ -316,7 +316,8 @@ public class EcoAdminCommand extends BaseCommandExecutor {
     private double parseAmount(CommandSender sender, String amountStr) {
         try {
             double amount = Double.parseDouble(amountStr);
-            if (amount < 0) {
+            // "Infinity" and a value beyond Double.MAX_VALUE parse fine but cannot be stored (UltiKits/UltiEconomy#73).
+            if (amount < 0 || Double.isInfinite(amount) || Double.isNaN(amount)) {
                 EconomyText.send(messages, sender, "economy.error.invalid_amount");
                 return -1;
             }
