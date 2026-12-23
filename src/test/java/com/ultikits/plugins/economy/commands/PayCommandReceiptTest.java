@@ -83,6 +83,17 @@ class PayCommandReceiptTest {
     }
 
     @Test
+    void aPlayerCanPayTheWholeBalanceTheyAreShown(ServerMock server) {
+        assertThat(economy.setCash(alice.getUniqueId(), 300.4 + 0.7)).isTrue();
+        assertThat(economy.formatAmount(economy.getCash(alice.getUniqueId()))).isEqualTo("$301.10");
+        assertThat(server.dispatchCommand(alice, "pay " + bob.getName() + " 301.10")).isTrue();
+
+        assertTransferMessages("$286.04");
+        assertThat(economy.getCash(alice.getUniqueId())).isZero();
+        assertThat(economy.getCash(bob.getUniqueId())).isEqualTo(286.045);
+    }
+
+    @Test
     void onlyTheConfiguredExemptPermissionWaivesTheTax(ServerMock server) {
         alice.addAttachment(UltiTools.getInstance(), "ultieconomy.tax.exempt", true);
         double previousCoinsTax = treasury("coins");

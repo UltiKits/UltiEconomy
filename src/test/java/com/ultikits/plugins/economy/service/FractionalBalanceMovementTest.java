@@ -212,6 +212,43 @@ class FractionalBalanceMovementTest extends LiveEconomy {
         }
     }
 
+    /** A player who types the balance they are shown can move all of it, and is left with nothing, not a debt. */
+    @ParameterizedTest
+    @ValueSource(strings = {"coins", "gems"})
+    void theWholeShownBalanceCanBeMoved(String currency) {
+        double stored = 300.4 + 0.7;
+        assertThat(stored).isLessThan(301.1);
+        assertThat(world.service.formatAmount(stored, currency)).endsWith("301.10");
+
+        seed(currency, payer, stored, 0);
+        seed(currency, receiver, 0, 0);
+        assertThat(world.service.transfer(payer, receiver, 301.11, currency)).isFalse();
+        assertThat(world.service.transfer(payer, receiver, 301.1, currency)).isTrue();
+        assertThat(world.service.getCash(payer, currency)).isZero();
+        assertThat(world.service.getCash(receiver, currency)).isEqualTo(301.1);
+
+        UUID saver = wallet(currency, stored, stored);
+        assertThat(world.service.withdrawFromBank(saver, 301.11, currency)).isFalse();
+        assertThat(world.service.withdrawFromBank(saver, 301.1, currency)).isTrue();
+        assertThat(world.service.getBank(saver, currency)).isZero();
+        assertThat(world.service.setCash(saver, stored, currency)).isTrue();
+        assertThat(world.service.depositToBank(saver, 301.11, currency)).isFalse();
+        assertThat(world.service.depositToBank(saver, 301.1, currency)).isTrue();
+        assertThat(world.service.getCash(saver, currency)).isZero();
+    }
+
+    /** Money that is really missing is not forgiven, and a wallet in debt can still be paid. */
+    @ParameterizedTest
+    @ValueSource(strings = {"coins", "gems"})
+    void aRealShortageIsRefusedAndADebtIsKept(String currency) {
+        seed(currency, payer, 301.099, 0);
+        seed(currency, receiver, -500, 0);
+        assertThat(world.service.transfer(payer, receiver, 301.1, currency)).isFalse();
+        assertThat(world.service.isLastChangeInvalid()).isFalse();
+        assertThat(world.service.transfer(payer, receiver, 100, currency)).isTrue();
+        assertThat(world.service.getCash(receiver, currency)).isEqualTo(-400);
+    }
+
     /** What #93 and #102 protect: a wallet that cannot hold the change refuses it, tail or not. */
     @ParameterizedTest
     @CsvSource({

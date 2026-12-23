@@ -313,12 +313,19 @@ public class EconomyServiceImpl implements EconomyService {
     private static double moved(double balance, double change) {
         BigDecimal delta = BigDecimal.valueOf(change);
         BigDecimal exact = BigDecimal.valueOf(balance).add(delta);
-        double updated = exact.doubleValue();
+        // Moving all of a balance that lacks() accepted leaves nothing, not a debt of its missing tail.
+        double updated = change < 0 ? Math.max(0, exact.doubleValue()) : exact.doubleValue();
         if (!Double.isFinite(updated)) {
             return updated;
         }
         BigDecimal drift = BigDecimal.valueOf(updated).subtract(exact).abs();
         return drift.compareTo(delta.abs().movePointLeft(2).min(MAX_DRIFT)) <= 0 ? updated : Double.NaN;
+    }
+
+    /** Whether {@code balance} cannot pay {@code amount}; it can always pay what the player is shown. */
+    private static boolean lacks(double balance, double amount) {
+        return balance < amount && (!Double.isFinite(balance)
+                || AmountFormat.withoutTail(balance).compareTo(BigDecimal.valueOf(amount)) < 0);
     }
 
     // Decided again on every conditional-write attempt. change() classifies overflow and restores the row.
@@ -336,7 +343,7 @@ public class EconomyServiceImpl implements EconomyService {
 
     private TransferReceipt transferAccounts(UUID from, UUID to, double amount) {
         PlayerAccountEntity sender = getAccount(from);
-        if (sender == null || sender.getCash() < amount) {
+        if (sender == null || lacks(sender.getCash(), amount)) {
             return TransferReceipt.refused();
         }
         PlayerAccountEntity receiver = getAccount(to);
@@ -348,7 +355,7 @@ public class EconomyServiceImpl implements EconomyService {
         // Both conditional writes belong to one storage transaction (#44). A refused credit must
         // abort the callback, not return normally and commit the debit.
         PlayerAccountEntity debited = changeAccount(from, sender, s -> {
-            if (s.getCash() < amount) {
+            if (lacks(s.getCash(), amount)) {
                 return false;
             }
             s.setCash(transferCash(s.getCash(), -amount));
@@ -371,7 +378,7 @@ public class EconomyServiceImpl implements EconomyService {
         return row -> {
             double cash = money.cash(row);
             double bank = money.bank(row);
-            if (bankDelta > 0 ? cash < bankDelta : bank < -bankDelta) {
+            if (bankDelta > 0 ? lacks(cash, bankDelta) : lacks(bank, -bankDelta)) {
                 return false;
             }
             double updatedCash = moved(cash, -bankDelta);
@@ -636,7 +643,7 @@ public class EconomyServiceImpl implements EconomyService {
 
     private TransferReceipt transferBalances(UUID from, UUID to, double amount, String currencyId) {
         CurrencyBalanceEntity sender = getBalance(from, currencyId);
-        if (sender == null || sender.getCash() < amount) {
+        if (sender == null || lacks(sender.getCash(), amount)) {
             return TransferReceipt.refused();
         }
         CurrencyBalanceEntity receiver = getBalance(to, currencyId);
@@ -647,7 +654,7 @@ public class EconomyServiceImpl implements EconomyService {
         double received = transferCash(amount, -tax);
         // The same transaction boundary as the primary wallet: no compensating third write.
         CurrencyBalanceEntity debited = changeBalance(from, currencyId, sender, s -> {
-            if (s.getCash() < amount) {
+            if (lacks(s.getCash(), amount)) {
                 return false;
             }
             s.setCash(transferCash(s.getCash(), -amount));
