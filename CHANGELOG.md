@@ -42,6 +42,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (UltiKits/UltiEconomy#109).
   开票或兑换纸币时数据库报错，玩家现在会收到“结果无法确认、请联系管理员”的提示，日志用一行写明玩家、金额、货币和原因。已知限制：模块不会
   查明现金是否已改动，因此可能少给纸币，或同一张纸币被再次兑付。核对方法见 README（UltiKits/UltiEconomy#109）。
+- One right-click on a plain block now redeems one money note of a held stack. It used to redeem two, because the server
+  reports such a click once for each hand.
+  手持一叠纸币右键点击普通方块，一次现在只兑换一张。以前会兑换两张，因为服务器会为两只手各触发一次点击事件。
 
 ### Notes for server owners / 服主须知
 

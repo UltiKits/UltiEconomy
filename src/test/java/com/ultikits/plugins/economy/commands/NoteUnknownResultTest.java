@@ -23,6 +23,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -140,6 +141,48 @@ class NoteUnknownResultTest {
         assertThat(errors).isEmpty();
     }
 
+    /** The server fires one event per hand when a plain block is clicked, also for an empty off hand. */
+    @Test
+    @DisplayName("one click on a block redeems one note of a stack")
+    void oneClickRedeemsOneNote(ServerMock server) {
+        hold("coins");
+
+        assertThat(click(server, EquipmentSlot.HAND).isCancelled()).isTrue();
+        assertThat(click(server, EquipmentSlot.OFF_HAND).isCancelled()).isTrue();
+
+        assertThat(world.service.getCash(player.getUniqueId())).isEqualTo(600);
+        assertThat(player.getInventory().getItemInMainHand().getAmount()).isEqualTo(1);
+        assertThat(player.nextComponentMessage()).isNotNull();
+        assertThat(player.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    @DisplayName("the off-hand event of the same click does not redeem again after an unknown result")
+    void sameClickDoesNotRepeatAnUnknownRedemption(ServerMock server) {
+        storeThenThrow();
+        var note = hold("coins");
+        click(server, EquipmentSlot.HAND);
+        LedgerOverride.use(ledger, world.service);
+
+        assertThat(click(server, EquipmentSlot.OFF_HAND).isCancelled()).isTrue();
+
+        reply("economy.note.redeem_unknown", "not certain");
+        assertThat(world.service.getCash(player.getUniqueId())).isEqualTo(600);
+        assertThat(player.getInventory().getItemInMainHand()).isEqualTo(note);
+    }
+
+    @Test
+    @DisplayName("a large amount is logged in plain digits")
+    void largeAmountIsLoggedInPlainDigits(ServerMock server) {
+        storeThenThrow();
+        player.getInventory().setItemInMainHand(module.getMoneyNoteFactory()
+                .createNote("coins", 10_000_000, player.getUniqueId(), player.getName()));
+
+        redeem(server, true);
+
+        oneErrorLine("10000000 coins");
+    }
+
     /** Every cash write is stored and then reports the error a lost MySQL connection gives. */
     private void storeThenThrow() {
         var service = spy(world.service);
@@ -167,10 +210,14 @@ class NoteUnknownResultTest {
             server.dispatchCommand(player, "note redeem");
             return;
         }
-        var event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR,
-                player.getInventory().getItemInMainHand(), null, BlockFace.SELF, EquipmentSlot.HAND);
+        assertThat(click(server, EquipmentSlot.HAND).isCancelled()).isTrue();
+    }
+
+    private PlayerInteractEvent click(ServerMock server, EquipmentSlot hand) {
+        var event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, player.getInventory().getItem(hand),
+                player.getWorld().getBlockAt(0, 1, 0), BlockFace.UP, hand);
         server.getPluginManager().callEvent(event);
-        assertThat(event.isCancelled()).isTrue();
+        return event;
     }
 
     private void reply(String key, String... words) {

@@ -14,7 +14,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+
+import java.math.BigDecimal;
 
 @EventListener
 public class NoteRedeemListener implements Listener {
@@ -46,6 +49,11 @@ public class NoteRedeemListener implements Listener {
         Player player = event.getPlayer();
         ItemStack held = player.getInventory().getItemInMainHand();
         if (!noteFactory.isMoneyNote(held)) {
+            return;
+        }
+        if (event.getHand() != EquipmentSlot.HAND) {
+            // One click on a plain block fires an event for each hand; only the hand with the note redeems.
+            event.setCancelled(true);
             return;
         }
 
@@ -130,7 +138,7 @@ public class NoteRedeemListener implements Listener {
         plugin.getLogger().error(EconomyText.plain(messages, redeeming
                         ? "economy.log.note_redeem_unknown" : "economy.log.note_create_unknown",
                 Arg.string("player", player.getName() + " (" + player.getUniqueId() + ")"),
-                Arg.string("amount", String.valueOf(value)), Arg.string("currency", currencyId),
+                Arg.string("amount", BigDecimal.valueOf(value).toPlainString()), Arg.string("currency", currencyId),
                 Arg.string("reason", reason.replaceAll("\\s+", " "))));
         EconomyText.send(messages, player, redeeming ? "economy.note.redeem_unknown" : "economy.note.create_unknown");
     }
