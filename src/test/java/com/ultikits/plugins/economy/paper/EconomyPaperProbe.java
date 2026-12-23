@@ -41,6 +41,15 @@ public final class EconomyPaperProbe extends JavaPlugin {
             sender.sendMessage("deposit=" + credit.type + "/" + credit.balance
                     + " withdraw=" + debit.type + "/" + debit.balance);
         }
+        if (arguments.length == 2 && arguments[0].equals("vault-name")) {
+            var name = arguments[1];
+            var credit = provider.depositPlayer(name, 2.5);
+            var debit = provider.withdrawPlayer(name, "world", 2.5);
+            sender.sendMessage("account=" + provider.hasAccount(name) + " created=" + provider.createPlayerAccount(name)
+                    + " cash=" + provider.getBalance(name) + " deposit=" + credit.type + "/" + credit.balance
+                    + " withdraw=" + debit.type + "/" + debit.balance + " error=" + credit.errorMessage);
+            return true;
+        }
         if (arguments.length == 1 && arguments[0].equals("seed")) {
             try {
                 var directory = getServer().getWorldContainer().toPath().resolve(getServer().getWorlds().getFirst().getName())
