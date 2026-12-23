@@ -30,9 +30,14 @@ import java.util.Set;
  * </ul>
  * Otherwise the stored rows fit two histories equally well -- a 2.0.0 database, whose second wallet has to
  * be merged, and a changed primary currency, whose wallet must not be -- so the module does not start
- * until the operator says which it is. One change stays invisible: the former primary currency was
- * removed from the configuration in the same restart that installs this check. No balance is moved then
- * either, because the merge has nothing to add.
+ * until the operator says which it is.
+ *
+ * <p><b>A wrong record.</b> When the primary currency is changed in the same restart that installs this
+ * check, the new one is recorded although the accounts hold the old one, if the new one has no wallets and
+ * the old one either was removed from the configuration or has wallets because the database comes directly
+ * from 2.0.0. These rows look like those of a server that never changed it. No balance is moved then, because
+ * the merge has nothing to add, but changing the configuration back is refused. So recording is logged, and
+ * the refusal says how to correct the record.
  */
 public final class AccountCurrency {
 
@@ -73,6 +78,11 @@ public final class AccountCurrency {
                 held = stored.getCurrencyId();
             } else {
                 held = currencies.getDeclaredAccountCurrency();
+                if (held != null && !currencies.hasCurrency(held)) {
+                    plugin.getLogger().error(EconomyText.plain(messages, "economy.log.account_currency.undefined",
+                            Arg.string("declared", held)));
+                    return false;
+                }
                 if (held == null && !safeToAssume(primary)) {
                     plugin.getLogger().error(EconomyText.plain(messages, "economy.log.account_currency.unknown",
                             Arg.string("currency", primary)));
@@ -128,6 +138,10 @@ public final class AccountCurrency {
         }
         if (records instanceof Cached) {
             ((Cached) records).flush();
+        }
+        if (refused == null) {
+            plugin.getLogger().info(EconomyText.plain(messages, "economy.log.account_currency.recorded",
+                    Arg.string("currency", currencyId)));
         }
         return stored.getCurrencyId();
     }

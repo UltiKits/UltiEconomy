@@ -189,6 +189,19 @@ class AccountCurrencyTest extends LiveEconomy {
         assertThat(walletWrites).isEmpty();
     }
 
+    @Test
+    @DisplayName("a declared currency that is not in the file is reported as such, not as what the accounts hold")
+    void declaredCurrencyMustBeConfigured() {
+        account();
+        wallet("coins");
+
+        assertThat(start(primary("coins", "account-currency: conis"))).isFalse();
+        assertThat(error()).contains("account-currency", "'conis'", "no currency with that id")
+                .doesNotContain("hold 'conis'");
+        assertThat(recorded()).isEmpty();
+        assertThat(walletWrites).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"account-currency:", "account-currency: ''", "account-currency: '  '"})
     @DisplayName("an empty declaration declares nothing")

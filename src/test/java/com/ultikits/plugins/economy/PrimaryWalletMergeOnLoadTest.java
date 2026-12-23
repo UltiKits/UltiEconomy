@@ -13,6 +13,7 @@ import com.ultikits.plugins.economy.testsupport.InMemoryDataOperator;
 import com.ultikits.plugins.economy.testsupport.SteppedOperator;
 import com.ultikits.ultitools.context.SimpleContainer;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.interfaces.impl.data.sqlite.SQLiteDataOperator;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
@@ -23,9 +24,14 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.ServicesManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
+import org.sqlite.SQLiteDataSource;
 
 import java.io.StringReader;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +39,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -95,6 +102,68 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
                 .satisfies(b -> assertThat(b.getCurrencyId() + "=" + b.getCash() + "/" + b.getBank()).isEqualTo("gems=7.0/3.0"));
         assertThat(started).isFalse();
         verify(services, never()).register(any(), any(), any(), any());
+    }
+
+    private static final String COINS_PRIMARY = "currencies:\n  coins:\n    initial-cash: 1000.0\n    primary: true\n"
+            + "  gems:\n    initial-cash: 0.0\n";
+
+    @Test
+    @DisplayName("#72: a wrong first record is logged, and the correction the error gives restores the accounts on real SQLite")
+    void wrongFirstRecordIsCorrectedAsTheErrorSays(@TempDir Path directory) throws Exception {
+        SQLiteDataSource database = new SQLiteDataSource();
+        database.setUrl("jdbc:sqlite:" + directory.resolve("UltiTools-Economy.db"));
+        // A 2.0.0 store of coins, started for the first time with the primary currency already moved to gems.
+        new SQLiteDataOperator<>(database, PlayerAccountEntity.class).insert(
+                PlayerAccountEntity.builder().uuid(STEVE.toString()).playerName("Steve").cash(100).bank(50).build());
+        new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class).insert(
+                CurrencyBalanceEntity.builder().uuid(STEVE.toString()).currencyId("coins").cash(7).bank(3).build());
+
+        PluginLogger logger = mock(PluginLogger.class);
+        assertThat(startOn(database, SWITCHED_TO_GEMS, logger)).isTrue();
+        verify(logger).info(contains("now records that its player accounts are in 'gems'"));
+        assertThat(stored(database)).containsExactly("account 100.0/50.0", "coins 7.0/3.0", "recorded gems");
+
+        logger = mock(PluginLogger.class);
+        assertThat(startOn(database, COINS_PRIMARY, logger)).isFalse();
+        verify(logger).error(contains("DELETE FROM economy_account_currency"));
+        verify(logger).error(contains("account-currency: coins"));
+
+        try (Connection connection = database.getConnection(); Statement statement = connection.createStatement()) {
+            assertThat(statement.executeUpdate("DELETE FROM economy_account_currency")).isOne();
+        }
+        assertThat(startOn(database, "account-currency: coins\n" + COINS_PRIMARY, mock(PluginLogger.class))).isTrue();
+        assertThat(stored(database)).containsExactly("account 107.0/53.0", "recorded coins");
+
+        // The declaration can be removed afterwards; a normal start logs no record again and changes nothing.
+        logger = mock(PluginLogger.class);
+        assertThat(startOn(database, COINS_PRIMARY, logger)).isTrue();
+        verify(logger, never()).info(anyString());
+        assertThat(stored(database)).containsExactly("account 107.0/53.0", "recorded coins");
+    }
+
+    private boolean startOn(SQLiteDataSource database, String currenciesYaml, PluginLogger logger) {
+        UltiEconomy module = module(new SQLiteDataOperator<>(database, PlayerAccountEntity.class),
+                new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class),
+                new SQLiteDataOperator<>(database, WalletMergeClaimEntity.class), logger);
+        DataOperator<AccountCurrencyEntity> stored = new SQLiteDataOperator<>(database, AccountCurrencyEntity.class);
+        when(module.getDataOperator(AccountCurrencyEntity.class)).thenReturn(stored);
+        when(module.getCurrencyManager()).thenReturn(new CurrencyManager(
+                YamlConfiguration.loadConfiguration(new StringReader(currenciesYaml))));
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+            return module.registerSelf();
+        }
+    }
+
+    private static List<String> stored(SQLiteDataSource database) {
+        List<String> rows = new ArrayList<>();
+        new SQLiteDataOperator<>(database, PlayerAccountEntity.class).getAll()
+                .forEach(a -> rows.add("account " + a.getCash() + "/" + a.getBank()));
+        new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class).getAll()
+                .forEach(b -> rows.add(b.getCurrencyId() + " " + b.getCash() + "/" + b.getBank()));
+        new SQLiteDataOperator<>(database, AccountCurrencyEntity.class).getAll()
+                .forEach(r -> rows.add("recorded " + r.getCurrencyId()));
+        return rows;
     }
 
     private UltiEconomy module(DataOperator<PlayerAccountEntity> accounts,
