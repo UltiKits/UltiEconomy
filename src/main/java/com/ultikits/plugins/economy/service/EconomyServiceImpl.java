@@ -277,7 +277,8 @@ public class EconomyServiceImpl implements EconomyService {
                 return 0.0;
             }
         }
-        return exactDouble(taxService.calculateTransactionTax(BigDecimal.valueOf(amount)));
+        // The receiver gets the amount less this very number, so rounding it moves no money.
+        return taxService.calculateTransactionTax(BigDecimal.valueOf(amount)).doubleValue();
     }
 
     @Override
@@ -297,15 +298,40 @@ public class EconomyServiceImpl implements EconomyService {
         return receipt;
     }
 
-    // Check the decimal values that round-trip through storage on every conditional-write attempt.
-    private static double transferCash(double cash, double delta) {
-        return exactDouble(BigDecimal.valueOf(cash).add(BigDecimal.valueOf(delta)));
+    /** How far a stored balance may end up from the exact result: 1% of the change, and never over 0.0001. */
+    private static final BigDecimal MAX_DRIFT = new BigDecimal("0.0001");
+
+    /**
+     * The balance to store after {@code change}: the double nearest to the decimal result. A double cannot
+     * hold every decimal, and Vault callers, interest and older versions leave balances such as
+     * 956.7399999999998, so the nearest double may differ from the result in its last digits. That is not
+     * money. What must be refused is a balance so large, or a change so small, that the balance would move
+     * by a different amount than the other side of the same movement (#93, #102, #119).
+     *
+     * @return the new balance; NaN when it would not move by {@code change}, infinite on overflow
+     */
+    private static double moved(double balance, double change) {
+        BigDecimal delta = BigDecimal.valueOf(change);
+        BigDecimal exact = BigDecimal.valueOf(balance).add(delta);
+        // Moving all of a balance that lacks() accepted leaves nothing, not a debt of its missing tail.
+        double updated = change < 0 ? Math.max(0, exact.doubleValue()) : exact.doubleValue();
+        if (!Double.isFinite(updated)) {
+            return updated;
+        }
+        BigDecimal drift = BigDecimal.valueOf(updated).subtract(exact).abs();
+        return drift.compareTo(delta.abs().movePointLeft(2).min(MAX_DRIFT)) <= 0 ? updated : Double.NaN;
     }
 
-    private static double exactDouble(BigDecimal expected) {
-        double updated = expected.doubleValue();
-        // Let change() classify overflow and restore the row before any write.
-        if (Double.isFinite(updated) && BigDecimal.valueOf(updated).compareTo(expected) != 0) {
+    /** Whether {@code balance} cannot pay {@code amount}; up to 100 billion it can pay what the player is shown. */
+    private static boolean lacks(double balance, double amount) {
+        return balance < amount && (!Double.isFinite(balance)
+                || AmountFormat.withoutTail(balance).compareTo(BigDecimal.valueOf(amount)) < 0);
+    }
+
+    // Decided again on every conditional-write attempt. change() classifies overflow and restores the row.
+    private static double transferCash(double cash, double delta) {
+        double updated = moved(cash, delta);
+        if (Double.isNaN(updated)) {
             throw new InexactTransfer();
         }
         return updated;
@@ -317,7 +343,7 @@ public class EconomyServiceImpl implements EconomyService {
 
     private TransferReceipt transferAccounts(UUID from, UUID to, double amount) {
         PlayerAccountEntity sender = getAccount(from);
-        if (sender == null || sender.getCash() < amount) {
+        if (sender == null || lacks(sender.getCash(), amount)) {
             return TransferReceipt.refused();
         }
         PlayerAccountEntity receiver = getAccount(to);
@@ -329,7 +355,7 @@ public class EconomyServiceImpl implements EconomyService {
         // Both conditional writes belong to one storage transaction (#44). A refused credit must
         // abort the callback, not return normally and commit the debit.
         PlayerAccountEntity debited = changeAccount(from, sender, s -> {
-            if (s.getCash() < amount) {
+            if (lacks(s.getCash(), amount)) {
                 return false;
             }
             s.setCash(transferCash(s.getCash(), -amount));
@@ -347,26 +373,23 @@ public class EconomyServiceImpl implements EconomyService {
         return TransferReceipt.completed(received, tax);
     }
 
-    // Positive bank deltas deposit cash. Recheck both decimal balances on every write attempt.
+    // Positive bank deltas deposit cash. Recheck both balances on every write attempt.
     private static <T> Change<T> bankMovement(Money<T> money, double bankDelta, double maxBalance) {
-        BigDecimal delta = BigDecimal.valueOf(bankDelta);
         return row -> {
             double cash = money.cash(row);
             double bank = money.bank(row);
-            if (bankDelta > 0 ? cash < bankDelta : bank < -bankDelta) {
+            if (bankDelta > 0 ? lacks(cash, bankDelta) : lacks(bank, -bankDelta)) {
                 return false;
             }
-            BigDecimal nextCash = BigDecimal.valueOf(cash).subtract(delta);
-            BigDecimal nextBank = BigDecimal.valueOf(bank).add(delta);
-            double updatedCash = nextCash.doubleValue();
-            double updatedBank = nextBank.doubleValue();
-            if (!Double.isFinite(updatedCash) || !Double.isFinite(updatedBank)
-                    || BigDecimal.valueOf(updatedCash).compareTo(nextCash) != 0
-                    || BigDecimal.valueOf(updatedBank).compareTo(nextBank) != 0) {
+            double updatedCash = moved(cash, -bankDelta);
+            double updatedBank = moved(bank, bankDelta);
+            if (!Double.isFinite(updatedCash) || !Double.isFinite(updatedBank)) {
                 lastFailure.set(Failure.INVALID);
                 return false;
             }
-            if (maxBalance <= 0 || updatedBank <= maxBalance) {
+            // A rounding tail is not money over the cap (#119).
+            if (maxBalance <= 0 || updatedBank <= maxBalance
+                    || AmountFormat.withoutTail(updatedBank).doubleValue() <= maxBalance) {
                 money.restore(row, updatedCash, updatedBank);
                 return true;
             }
@@ -622,7 +645,7 @@ public class EconomyServiceImpl implements EconomyService {
 
     private TransferReceipt transferBalances(UUID from, UUID to, double amount, String currencyId) {
         CurrencyBalanceEntity sender = getBalance(from, currencyId);
-        if (sender == null || sender.getCash() < amount) {
+        if (sender == null || lacks(sender.getCash(), amount)) {
             return TransferReceipt.refused();
         }
         CurrencyBalanceEntity receiver = getBalance(to, currencyId);
@@ -633,7 +656,7 @@ public class EconomyServiceImpl implements EconomyService {
         double received = transferCash(amount, -tax);
         // The same transaction boundary as the primary wallet: no compensating third write.
         CurrencyBalanceEntity debited = changeBalance(from, currencyId, sender, s -> {
-            if (s.getCash() < amount) {
+            if (lacks(s.getCash(), amount)) {
                 return false;
             }
             s.setCash(transferCash(s.getCash(), -amount));

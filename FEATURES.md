@@ -112,9 +112,20 @@ entry. Every key is now an ASCII key present in both catalogues, so the lines fo
 ## Deposit
 
 For deposits and withdrawals in both primary and named currencies, cash and bank
-balances must each change by exactly the parsed amount received by the service.
-If either resulting balance would round or overflow in storage, the player sees
-`Invalid amount` in English and both balances stay unchanged (#102).
+balances must each change by the parsed amount received by the service. The stored balance is
+the `double` nearest to the exact decimal result, so a balance such as `956.7399999999998`, left
+by ordinary fractional income, can be moved like any other (#119). If either balance would end up more
+than 1% of the amount, or more than 0.0001, away from the exact result, or would overflow, the
+player sees `Invalid amount` in English and both balances stay unchanged (#102). In practice that
+is a balance too large to hold the change, or an amount too small for the balance. From about
+1,000,000,000,000 (one trillion), a balance with a rounding tail can be refused for an ordinary amount
+too; another amount may work.
+
+Below 100,000,000,000 (100 billion), a player can deposit, withdraw or pay the whole balance they
+are shown, even when the stored number is a rounding tail short of it; the balance is then 0. Above
+that, the whole balance can be refused with `Invalid amount`, and one cent less works. A maximum bank
+balance ignores a rounding tail in the same way, so a bank can be filled exactly to it. `/note` and
+`/eco take` compare the stored number.
 
 `DepositCommand` — class-level `@CmdExecutor(permission = "ultieconomy.deposit", alias =
 {"deposit", "ck"})`. Gated at the method body by `EconomyConfig#isBankEnabled` for the
@@ -141,13 +152,14 @@ primary-currency mapping only, the same asymmetry as Deposit above.
 
 ## Pay
 
-For both primary and named currencies, the full debit and the after-tax credit must each
-be exact in the decimal values stored as doubles. If either would round, the sender sees
-`Invalid amount` and neither wallet changes (#93).
+For both primary and named currencies, the full debit and the after-tax credit must each reach
+the stored balance under the same rule as a deposit (see Deposit above). If either would not, the
+sender sees `Invalid amount` and neither wallet changes (#93). The tax is rounded to the nearest
+`double`, and the receiver is credited the amount less that same number.
 
 `PayCommand` — class-level `@CmdExecutor(permission = "ultieconomy.pay", alias = {"pay"})`.
 Refuses a zero/negative amount, an offline target, and self-payment; the transfer itself is
-atomic across sender-deduct and receiver-credit on the framework's shipped storage backends (see `EconomyServiceImpl#inTransaction` and `ultieconomy.persistence.atomic-transfers`). A failed receiver credit rolls back both wallets. Rounding or overflow reports `Invalid amount`, a storage failure reports `Operation failed`, and exhausting conditional-write retries gives the busy reply. A genuinely unaffordable debit still reports `Insufficient balance` (#45). No compensating refund is issued. Transaction tax is a separate post-wallet write; third-party plugins' separate Vault calls are not one transfer. Unknown commit outcomes retain the documented transaction limits below.
+atomic across sender-deduct and receiver-credit on the framework's shipped storage backends (see `EconomyServiceImpl#inTransaction` and `ultieconomy.persistence.atomic-transfers`). A failed receiver credit rolls back both wallets. A change a balance cannot hold, or overflow, reports `Invalid amount`, a storage failure reports `Operation failed`, and exhausting conditional-write retries gives the busy reply. A genuinely unaffordable debit still reports `Insufficient balance` (#45). No compensating refund is issued. Transaction tax is a separate post-wallet write; third-party plugins' separate Vault calls are not one transfer. Unknown commit outcomes retain the documented transaction limits below.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -247,7 +259,7 @@ registration row — plus the matching unload-time Vault and PlaceholderAPI dere
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultieconomy.vault.register | Register `VaultEconomyProvider` as the server's Vault `Economy` service at `ServicePriority.Normal`, only if the `Vault` plugin is present — the hard dependency declared in `plugin.yml`, so in practice this always runs. For existing accounts, both signs of zero succeed without a write on OfflinePlayer deposits and withdrawals. Negative and non-finite amounts fail (#74). Currency formatting truncates to two decimal places for Vault and both service overloads, preserving fractional balances and exact affordability checks (#77). Successful deposits and withdrawals report the balance from the conditional write (#79) | event | install/enable this module with Vault present | n/a | n/a | internal | none | UltiEconomy#registerSelf |
+| ultieconomy.vault.register | Register `VaultEconomyProvider` as the server's Vault `Economy` service at `ServicePriority.Normal`, only if the `Vault` plugin is present — the hard dependency declared in `plugin.yml`, so in practice this always runs. For existing accounts, both signs of zero succeed without a write on OfflinePlayer deposits and withdrawals. Negative and non-finite amounts fail (#74). Currency formatting drops the tail binary arithmetic leaves (301.09999999999997 is 301.10, #119) and then truncates to two decimal places for Vault and both service overloads, so a real part of a cent is never shown as a whole one (#77). `has` and withdrawals still compare the stored number, as in 4.0.0, so a plugin asking for the whole shown balance is refused when the stored number is a tail short of it. Successful deposits and withdrawals report the balance from the conditional write (#79) | event | install/enable this module with Vault present | n/a | n/a | internal | none | UltiEconomy#registerSelf |
 | ultieconomy.vault.create-account | For either OfflinePlayer overload, only the caller that inserts the primary account returns `true`. A concurrent loser or a later call returns `false` (#86). | persistence | Vault `Economy#createPlayerAccount` | n/a | n/a | internal | detailed | VaultEconomyProvider#createPlayerAccount, EconomyServiceImpl#createAccountIfAbsent |
 | ultieconomy.placeholder.register | Register `EconomyPlaceholderExpansion` with PlaceholderAPI, only if the `PlaceholderAPI` plugin is present (soft dependency). The expansion class lives outside the package the framework scans at load (`com.ultikits.plugins.placeholderapi.economy`), so a server without PlaceholderAPI loads the module with no class-load error (UltiKits/UltiEconomy#20, fixed; earlier versions logged a `NoClassDefFoundError` and a skipped-class summary at every boot without PlaceholderAPI) | event | install/enable this module with PlaceholderAPI present | n/a | n/a | internal | none | UltiEconomy#registerSelf |
 | ultieconomy.placeholder.unregister | When this module unloads (for example `/upm uninstall UltiTools-Economy` at runtime), unregister the `EconomyPlaceholderExpansion` it registered and forget it, after the Vault deregistration; null-guarded, so a module that never registered one (no PlaceholderAPI) makes no call (UltiKits/UltiEconomy#23, fixed; earlier versions kept the expansion registered, answering `%ultieconomy_...%` from the unloaded module until a restart) | event | unload this module with PlaceholderAPI present | n/a | n/a | internal | none | UltiEconomy#onUnregister |
@@ -305,8 +317,8 @@ and `handleTopPlaceholder` (5 unscoped: `cash`/`bank`/`total`/`cash_formatted`/`
 branches re-dispatched per named currency via a `<currencyId>_<type>` prefix; 2 leaderboard-only:
 `top_name_<N>`/`top_balance_<N>`), catalogued below as 8 rows — the 5 currency-scoped branches
 share `handleCurrencyPlaceholder`'s logic exactly and are bundled into one row rather than
-restated five times. All monetary placeholders truncate to two decimals, including leaderboard
-balances. Raw values omit the currency symbol and grouping separators.
+restated five times. All monetary placeholders show two decimals by the same rule as every
+message (`AmountFormat#truncate`), including leaderboard balances. Raw values omit the currency symbol and grouping separators.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|

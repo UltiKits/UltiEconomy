@@ -42,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -221,6 +222,28 @@ class WealthTaxTest extends LiveEconomy {
         assertWallet(server, poor, 8000, 0);
         assertThat(treasury(server)).isEqualTo(2900);
         verify(server.log).info(contains("$2,900.00"));
+    }
+
+    /** Income and interest leave numbers such as 956.7399999999998 behind; the tax must not strand such a wallet. */
+    @Test
+    void aWalletWithABinaryTailIsTaxedAndCanStillMoveMoney() {
+        var server = server();
+        UUID rich = account(server, 956.7399999999998, 49043.270000000004);
+        UUID other = account(server, 1956.7399999999998, 0);
+        server.run(rich, other);
+        nextDay();
+        server.run(rich, other);
+
+        // 1% of the 40000.01 above 10000
+        assertWallet(server, rich, 556.7399999999998, 49043.270000000004);
+        assertThat(treasury(server)).isEqualTo(400);
+        var economy = module.getBeanRegistry().getBean(EconomyService.class);
+        assertThat(economy.transfer(other, rich, 847)).as("pay the taxed player").isTrue();
+        assertThat(economy.withdrawFromBank(rich, 101.05)).as("withdraw after the tax").isTrue();
+        assertThat(economy.depositToBank(rich, 250.31)).as("deposit after the tax").isTrue();
+        assertThat(economy.getCash(other)).isCloseTo(1109.74, within(1e-9));
+        assertThat(economy.getCash(rich)).isCloseTo(1212.13, within(1e-9));
+        assertThat(economy.getBank(rich)).isCloseTo(49192.53, within(1e-9));
     }
 
     @Test
