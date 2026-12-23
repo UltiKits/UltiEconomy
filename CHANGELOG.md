@@ -5,6 +5,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- Changing which currency is `primary` in `config/currencies.yml` no longer mixes two currencies. The database now records which currency its player accounts are in, and UltiEconomy refuses to start, before changing any balance, when the primary currency is a different one. The console says which currency to set back. Converting accounts to another currency is not supported (UltiKits/UltiEconomy#72).
+- **Upgrading directly from 2.0.0 now needs one extra step.** A database without that record starts normally when it has no accounts, or when no wallet is stored for the primary currency and every other configured currency has wallets. Otherwise the module does not start, because a 2.0.0 database and one whose primary currency was changed look the same. If the primary currency was never changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart; if it was changed, set the previous one back instead.
+- Vault's deprecated name-based methods now use the same account as their `OfflinePlayer` versions, for a player who is online or in the server's player cache. For any other name they create and credit nothing: deposits and withdrawals return a failure with `Player not found`. The lookup never makes a network request (UltiKits/UltiEconomy#75).
+- 在 `config/currencies.yml` 中更换 `primary` 主货币不再把两种货币混在一起。数据库现在会记录玩家账户用的是哪种货币；主货币与之不同时，UltiEconomy 会在改动任何余额之前拒绝启动，并在控制台说明应改回哪种货币。不支持把账户转换成另一种货币（UltiKits/UltiEconomy#72）。
+- **从 2.0.0 直接升级现在多一步。** 没有这条记录的数据库，在没有账户时，或主货币没有钱包记录且其他每种已配置货币都有钱包记录时，正常启动；否则模块不启动，因为 2.0.0 的数据库与更换过主货币的数据库看起来一样。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启；更换过的，请改回原来的主货币。
+- Vault 已弃用的按玩家名调用的方法，现在对在线或在服务器玩家缓存中的玩家，与 `OfflinePlayer` 版本使用同一账户。其他名字不会创建账户或入账：存取款返回失败和“玩家不存在”。查找名字不会发起网络请求（UltiKits/UltiEconomy#75）。
+
 ## [4.0.0] - 2026-12-07
 
 - Requires Paper 26.3, Java 25 and UltiTools-API 7.1.0 or later (`api-version: 710`). Vault remains required (tested with 1.7.3). Optional PlaceholderAPI integration requires 2.12.3 or later.

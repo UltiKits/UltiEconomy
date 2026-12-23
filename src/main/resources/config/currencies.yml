@@ -6,6 +6,13 @@
 # 必须有一个货币设为 primary：它是 Vault 使用的货币，唯一的钱包就是 /money、/pay、/bank 显示的账户钱包；
 # 它的 initial-cash、bank-enabled、min-deposit、max-bank-balance 以及名称和符号（currency-name、currency-symbol）
 # 以 config.yml 为准，不读本文件。其他每种货币有独立的钱包。
+#
+# Do not change which currency is primary once players have accounts: the accounts keep the old currency's
+# amounts, so UltiEconomy refuses to start until the previous primary currency is set again.
+# account-currency (top level, not set by default) is needed only when a start-up error asks for it: it
+# names the currency an existing database's accounts have always been in.
+# 已有玩家账户后不要更换 primary：账户里存的仍是原货币的金额，因此 UltiEconomy 会拒绝启动，直到改回原来的主货币。
+# account-currency（写在顶层，默认不设）只在启动报错要求时才需要：填写已有数据库中账户一直使用的货币。
 
 currencies:
   coins:
