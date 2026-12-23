@@ -69,9 +69,12 @@ public class TaxService {
      * again, at most {@link #MAX_WRITE_ATTEMPTS} times. With no row -- none yet, or removed after it was
      * read (UltiKits/UltiEconomy#42) -- a row is created with an id derived from the currency
      * ({@link #treasuryId}), so two servers making the first deposit at once create one row: the second
-     * insert is refused and that server reads again and adds to the row.
+     * insert is refused and that server adds to the row it finds. A new row starts at zero and the amount
+     * is added by the same conditional write, so an insert that was stored but reported an error is not
+     * counted twice (UltiKits/UltiEconomy#108).
      *
      * @return true when the amount was stored; false on overflow, non-finite input or repeated contention
+     * @throws RuntimeException when storage reports an error; the amount may have been stored
      */
     public boolean depositToTreasury(double amount, String currencyId) throws IllegalAccessException {
         lastWriteBusy.set(false);
@@ -100,27 +103,24 @@ public class TaxService {
             if (!results.isEmpty()) {
                 existing = results.get(0);
             } else {
-                // A joined JSON transaction may not lock on read. Insert zero to acquire the write
-                // lock, then read the winning row because JSON silently ignores duplicate keys.
-                boolean cached = treasuryDataOperator instanceof Cached;
-                TreasuryEntity entity = TreasuryEntity.builder()
-                        .currencyId(currencyId)
-                        .balance(cached ? 0 : amount)
-                        .build();
+                // Insert zero, then read the stored row. A refused insert, an insert stored despite an
+                // error and JSON's silently ignored duplicate all leave a row to add to. In a joined
+                // JSON transaction, which may not lock on read, the insert also takes the write lock.
+                TreasuryEntity entity = TreasuryEntity.builder().currencyId(currencyId).balance(0).build();
                 entity.setId(treasuryId(currencyId));
+                RuntimeException failure = null;
                 try {
                     treasuryDataOperator.insert(entity);
                 } catch (RuntimeException e) {
-                    // The primary key refused it: another server created this currency's row first.
-                    if (treasuryDataOperator.getById(entity.getId()) == null) {
-                        throw e;
+                    failure = e;
+                }
+                existing = treasuryDataOperator.getById(entity.getId());
+                if (existing == null) {
+                    if (failure != null) {
+                        throw failure;
                     }
                     continue;
                 }
-                if (!cached) {
-                    return true;
-                }
-                existing = treasuryDataOperator.getById(entity.getId());
             }
             double read = existing.getBalance();
             double balance = read + amount;

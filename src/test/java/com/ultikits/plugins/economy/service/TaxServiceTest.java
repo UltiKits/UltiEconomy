@@ -3,18 +3,26 @@ package com.ultikits.plugins.economy.service;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.TreasuryEntity;
+import com.ultikits.ultitools.exceptions.DataAccessException;
+import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.interfaces.impl.data.sqlite.SQLiteDataOperator;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.sqlite.SQLiteDataSource;
 
+import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collections;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -151,14 +159,88 @@ class TaxServiceTest {
         @Test
         @DisplayName("depositToTreasury creates new entry when none exists")
         void createsNewEntry() throws IllegalAccessException {
-            when(treasuryDataOperator.query()).thenReturn(new MockQuery<>(Collections.emptyList()));
+            var storage = storage();
 
-            taxService.depositToTreasury(500.0, "coins");
+            assertThat(new TaxService(config, storage).depositToTreasury(500.0, "coins")).isTrue();
 
-            ArgumentCaptor<TreasuryEntity> captor = ArgumentCaptor.forClass(TreasuryEntity.class);
-            verify(treasuryDataOperator).insert(captor.capture());
-            assertThat(captor.getValue().getCurrencyId()).isEqualTo("coins");
-            assertThat(captor.getValue().getBalance()).isEqualTo(500.0);
+            assertTreasury(storage, 500.0);
+        }
+
+        @TempDir private Path directory;
+
+        /** A real SQL operator. The in-memory one is always {@code Cached}, which takes the JSON path. */
+        private SQLiteDataOperator<TreasuryEntity> storage() {
+            return spy(new SQLiteDataOperator<>(source(), TreasuryEntity.class));
+        }
+
+        private SQLiteDataSource source() {
+            var source = new SQLiteDataSource();
+            source.setUrl("jdbc:sqlite:" + directory.resolve("treasury.db"));
+            return source;
+        }
+
+        /** RAISE(FAIL) keeps the row the statement has written and still reports an error. */
+        private void storeButReportAnErrorOn(String statement) throws SQLException {
+            try (var connection = source().getConnection(); var trigger = connection.createStatement()) {
+                trigger.execute("CREATE TRIGGER fault AFTER " + statement
+                        + " ON economy_treasury BEGIN SELECT RAISE(FAIL, 'Read timed out'); END");
+            }
+        }
+
+        private void assertTreasury(DataOperator<TreasuryEntity> storage, double balance) {
+            assertThat(storage.getAll()).singleElement().satisfies(row -> {
+                assertThat(row.getCurrencyId()).isEqualTo("coins");
+                assertThat(row.getBalance()).isEqualTo(balance);
+            });
+        }
+
+        @Test
+        @DisplayName("a first deposit whose insert is stored but reports an error is counted once (UltiEconomy#108)")
+        void storedInsertThatReportsAnErrorCountsOnce() throws Exception {
+            var storage = storage();
+            storeButReportAnErrorOn("INSERT");
+
+            assertThat(new TaxService(config, storage).depositToTreasury(500.0, "coins")).isTrue();
+
+            assertTreasury(storage, 500.0);
+        }
+
+        @Test
+        @DisplayName("a first deposit whose update is stored but reports an error is not added again (UltiEconomy#108)")
+        void storedUpdateThatReportsAnErrorIsNotRepeated() throws Exception {
+            var storage = storage();
+            storeButReportAnErrorOn("UPDATE");
+
+            assertThatThrownBy(() -> new TaxService(config, storage).depositToTreasury(500.0, "coins"))
+                    .isInstanceOf(DataAccessException.class);
+
+            assertTreasury(storage, 500.0);
+        }
+
+        @Test
+        @DisplayName("a first deposit whose insert stores nothing passes the error on")
+        void failedInsertPassesTheErrorOn() {
+            var storage = storage();
+            doThrow(new DataAccessException(ErrorCode.DATA_OPERATION_FAILED, "Read timed out")).when(storage).insert(any(TreasuryEntity.class));
+
+            assertThatThrownBy(() -> new TaxService(config, storage).depositToTreasury(500.0, "coins"))
+                    .hasMessageContaining("Read timed out");
+
+            assertThat(storage.getAll()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a first deposit whose new row is removed at once starts again and stores the amount")
+        void newRowRemovedBeforeTheUpdateIsCreatedAgain() throws IllegalAccessException {
+            var storage = storage();
+            doAnswer(call -> {
+                storage.delById(call.getArgument(0));
+                return null;
+            }).doCallRealMethod().when(storage).getById(any());
+
+            assertThat(new TaxService(config, storage).depositToTreasury(500.0, "coins")).isTrue();
+
+            assertTreasury(storage, 500.0);
         }
 
         /**
@@ -169,18 +251,18 @@ class TaxServiceTest {
         @Test
         @DisplayName("depositToTreasury stores a new row with the amount when the row it read is gone (UltiEconomy#42)")
         void depositRecreatesAVanishedRow() throws IllegalAccessException {
+            var storage = storage();
             TreasuryEntity existing = TreasuryEntity.builder().currencyId("coins").balance(1000.0).build();
+            storage.insert(existing);
             // The conditional write does not apply, and the re-read finds no row.
-            when(treasuryDataOperator.query()).thenReturn(new MockQuery<>(Collections.singletonList(existing)),
-                    new MockQuery<>(Collections.<TreasuryEntity>emptyList()));
-            when(treasuryDataOperator.updateIf(eq(existing), any(WhereCondition[].class))).thenReturn(false);
+            doAnswer(call -> {
+                storage.delById(existing.getId());
+                return call.callRealMethod();
+            }).doCallRealMethod().when(storage).updateIf(any(TreasuryEntity.class), any(WhereCondition[].class));
 
-            taxService.depositToTreasury(500.0, "coins");
+            assertThat(new TaxService(config, storage).depositToTreasury(500.0, "coins")).isTrue();
 
-            ArgumentCaptor<TreasuryEntity> inserted = ArgumentCaptor.forClass(TreasuryEntity.class);
-            verify(treasuryDataOperator).insert(inserted.capture());
-            assertThat(inserted.getValue().getCurrencyId()).isEqualTo("coins");
-            assertThat(inserted.getValue().getBalance()).isEqualTo(500.0);
+            assertTreasury(storage, 500.0);
         }
 
         @Test

@@ -595,10 +595,30 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
 
             assertThat(failingOwner.nextComponentMessage()).isNull();
             interestMessage(nextOwner, "$300.00");
-            // The operator reads the failure in the server's language (zh here).
-            verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_failed"),
-                    "write failed"));
+            // The write may have been stored before the error, so the operator is told to check, not that
+            // nothing was credited (UltiKits/UltiEconomy#110). The line is in the server's language (zh here).
+            verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_unknown"),
+                    playerOneId, "coins", "10000.0", "300.0", "write failed"));
+            verify(logger, never()).error(String.format(
+                    CatalogueText.text("zh", "economy.log.interest_write_failed"), "write failed"));
             assertThat(next.getBank()).isCloseTo(10300.0, within(1e-6));
+        }
+
+        @Test
+        @DisplayName("a currency balance write that ends in an error names the player, currency and amounts (UltiEconomy#110)")
+        void unknownCurrencyWriteNamesWhatToCheck() {
+            when(dataOperator.getAll()).thenReturn(Collections.emptyList());
+            when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(balance(playerOneId, "silver", 1000.0)));
+            doThrow(new IllegalStateException("write failed")).when(currencyDataOperator)
+                    .updateIf(any(CurrencyBalanceEntity.class), any(WhereCondition[].class));
+            com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
+                    mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
+            lenient().when(plugin.getLogger()).thenReturn(logger);
+
+            service.distributeInterest();
+
+            verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_unknown"),
+                    playerOneId, "silver", "1000.0", "30.0", "write failed"));
         }
 
         /**

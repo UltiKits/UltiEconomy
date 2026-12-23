@@ -675,6 +675,23 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
         }
 
         @Test
+        @DisplayName("a treasury write that ends in an error is logged as unknown, not as missing")
+        void unknownTaxDepositIsLoggedAsUnknown() throws Exception {
+            var world = EconomyTestWorld.relational();
+            world.seedAccount(PLAYER_UUID, "Steve", 1000, 0);
+            world.seedAccount(OTHER_UUID, "Alex", 0, 0);
+            TaxService taxService = spy(new TaxService(world.config, null));
+            doThrow(new DataAccessException(ErrorCode.DATA_OPERATION_FAILED, "Read timed out"))
+                    .when(taxService).depositToTreasury(anyDouble(), anyString());
+            world.service.setTaxService(taxService);
+
+            assertThat(world.service.transfer(PLAYER_UUID, OTHER_UUID, 100)).isTrue();
+
+            verify(world.logger).error(String.format(
+                    CatalogueText.text("en", "economy.log.treasury_write_unknown"), "5.0", "coins", "Read timed out"));
+        }
+
+        @Test
         @DisplayName("transfer with currencyId fails when receiver's currency balance is not found")
         void transferWithCurrencyReceiverNotFound() {
             CurrencyBalanceEntity sender = CurrencyBalanceEntity.builder()
@@ -1373,14 +1390,14 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
     @DisplayName("Master tax switch at the transfer sites (UltiEconomy#16)")
     class TaxMasterSwitchAtTransferTests {
 
-        @Mock private DataOperator<com.ultikits.plugins.economy.entity.TreasuryEntity> treasuryDataOperator;
+        private final com.ultikits.plugins.economy.testsupport.InMemoryDataOperator<com.ultikits.plugins.economy.entity.TreasuryEntity>
+                treasuryDataOperator = spy(com.ultikits.plugins.economy.testsupport.InMemoryDataOperator.relational(
+                        "economy_treasury", com.ultikits.plugins.economy.entity.TreasuryEntity.class, null));
 
         @BeforeEach
         void realTaxService() {
             config.setTransactionTaxEnabled(true);
             config.setTransactionTaxRate(0.05);
-            lenient().when(treasuryDataOperator.query())
-                    .thenReturn(new MockQuery<>(Collections.emptyList()));
             service.setTaxService(new TaxService(config, treasuryDataOperator));
         }
 
@@ -1412,10 +1429,8 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
 
             assertThat(sender.getCash()).isEqualTo(900.0);
             assertThat(receiver.getCash()).isEqualTo(95.0);
-            ArgumentCaptor<com.ultikits.plugins.economy.entity.TreasuryEntity> deposited =
-                    ArgumentCaptor.forClass(com.ultikits.plugins.economy.entity.TreasuryEntity.class);
-            verify(treasuryDataOperator).insert(deposited.capture());
-            assertThat(deposited.getValue().getBalance()).isEqualTo(5.0);
+            assertThat(treasuryDataOperator.getAll()).singleElement()
+                    .satisfies(row -> assertThat(row.getBalance()).isEqualTo(5.0));
         }
 
         @Test
@@ -1450,7 +1465,8 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
 
             assertThat(sender.getCash()).isEqualTo(300.0);
             assertThat(receiver.getCash()).isEqualTo(290.0);
-            verify(treasuryDataOperator).insert(any());
+            assertThat(treasuryDataOperator.getAll()).singleElement()
+                    .satisfies(row -> assertThat(row.getBalance()).isEqualTo(10.0));
         }
 
         private void stubTwoAccounts(PlayerAccountEntity sender, PlayerAccountEntity receiver) {

@@ -27,6 +27,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   **MySQL：** UltiTools 7.8.0 起，数据库 30 秒没有响应就会中断读取（`mysql.socketTimeout`）。MySQL 仍可能完成那次写入，
   因此付款报错后请先核对余额，再决定是否重试。
 
+### Fixed
+
+- The first transaction tax collected in a currency is no longer counted twice when the database stores the new treasury row
+  but reports an error, such as a MySQL read timeout (UltiKits/UltiEconomy#108).
+  数据库已存入新的国库记录却返回错误（例如 MySQL 读取超时）时，某货币的第一笔交易税不再重复计入国库（UltiKits/UltiEconomy#108）。
+- When writing interest or transaction tax ends in a database error, the log now says that the result is unknown instead of
+  saying that nothing was added. The interest line names the player, currency, balance and interest, so you can check the
+  balance before crediting it by hand (UltiKits/UltiEconomy#110).
+  写入利息或交易税时数据库报错，日志现在会说明结果未知，不再说未入账。利息日志会写明玩家、货币、原余额和利息，方便先核对余额再决定是否手工补发
+  （UltiKits/UltiEconomy#110）。
+
 ## [4.0.0] - 2026-12-07
 
 - Requires Paper 26.3, Java 25 and UltiTools-API 7.1.0 or later (`api-version: 710`). Vault remains required (tested with 1.7.3). Optional PlaceholderAPI integration requires 2.12.3 or later.

@@ -932,10 +932,12 @@ public class EconomyServiceImpl implements EconomyService {
 
     /**
      * Adds a transfer's tax to the treasury. The transfer itself is done by then; a tax the treasury
-     * could not take (its row kept changing on every attempt, #41) is logged, not undone.
+     * could not take (its row kept changing on every attempt, #41) is logged, not undone. A storage
+     * error may follow a stored write, so it is logged as unknown.
      */
     private void depositTax(double tax, String currencyId) {
         Text reason = null;
+        boolean unknown = false;
         try {
             if (!taxService.depositToTreasury(tax, currencyId)) {
                 reason = taxService.isLastWriteBusy() ? Text.of(messages.key("economy.log.write_contended"))
@@ -945,9 +947,11 @@ public class EconomyServiceImpl implements EconomyService {
             // A storage error here must not turn a completed transfer into an error for its caller,
             // who might then retry it (gate-1 top-up F-E2).
             reason = Text.plain(String.valueOf(e.getMessage()));
+            unknown = true;
         }
         if (reason != null && plugin.getLogger() != null) {
-            plugin.getLogger().error(EconomyText.plain(messages, "economy.log.treasury_write_failed",
+            plugin.getLogger().error(EconomyText.plain(messages, unknown
+                            ? "economy.log.treasury_write_unknown" : "economy.log.treasury_write_failed",
                     Arg.string("amount", String.valueOf(tax)), Arg.string("currency", String.valueOf(currencyId)),
                     Arg.text("reason", reason)));
         }
