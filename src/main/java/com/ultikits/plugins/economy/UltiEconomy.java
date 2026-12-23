@@ -4,11 +4,13 @@ import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.config.ConfigRanges;
 import com.ultikits.plugins.economy.config.RemovedConfigKeys;
 import com.ultikits.plugins.economy.config.StartupWarnings;
+import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
 import com.ultikits.plugins.economy.factory.MoneyNoteFactory;
 import com.ultikits.plugins.placeholderapi.economy.EconomyPlaceholderExpansion;
+import com.ultikits.plugins.economy.service.AccountCurrency;
 import com.ultikits.plugins.economy.service.CurrencyManager;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.plugins.economy.service.LeaderboardService;
@@ -125,6 +127,15 @@ public class UltiEconomy extends UltiToolsPlugin {
 
     @Override
     public boolean registerSelf() {
+        // UltiKits/UltiEconomy#72: accounts hold the currency that was primary when they were written. After
+        // a change of primary currency the merge below would add one currency to another, so check first.
+        if (!new AccountCurrency(this,
+                getDataOperator(PlayerAccountEntity.class),
+                getDataOperator(CurrencyBalanceEntity.class),
+                getDataOperator(AccountCurrencyEntity.class),
+                getCurrencyManager(), messages).matchesPrimary()) {
+            return false;
+        }
         // UltiKits/UltiEconomy#25: the primary currency has one wallet, the account. Merge the second
         // wallet UltiEconomy 2.0.0 kept for it (once; a later start finds nothing) before registering
         // anything through which a player or another plugin could read or move a balance. A merge
