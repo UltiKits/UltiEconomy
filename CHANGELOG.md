@@ -15,20 +15,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   **需要 UltiTools-API 7.8.0 或更高版本**（`api-version` 由 `710` 提高到 `780`）。旧框架会拒绝加载本模块，更新 UltiTools 之前本模块的命令和
   Vault 经济服务都不可用。请停服、备份、先更新 UltiTools，再替换本模块的 JAR。已有账户、余额和设置保持不变。
 
-### Notes for server owners / 服主须知
-
-- **SQLite:** since UltiTools 7.8.0 the default is `sqlite.synchronous: NORMAL`. Balance changes survive a server process
-  crash, but a power loss or operating system crash can lose the last few. To sync every change as before, set
-  `sqlite.synchronous: FULL` in `plugins/UltiTools/config.yml` and restart.
-  **SQLite：** UltiTools 7.8.0 起默认为 `sqlite.synchronous: NORMAL`。服务器进程崩溃不会丢失余额变动，但断电或操作系统崩溃可能丢失最后几次。
-  若要像以前一样每次变动都落盘，请在 `plugins/UltiTools/config.yml` 中设 `sqlite.synchronous: FULL` 并重启。
-- **MySQL:** since UltiTools 7.8.0 a database read that stays silent for 30 seconds is cut off (`mysql.socketTimeout`). MySQL may
-  still finish the write, so check the balance before repeating a payment that ended in an error.
-  **MySQL：** UltiTools 7.8.0 起，数据库 30 秒没有响应就会中断读取（`mysql.socketTimeout`）。MySQL 仍可能完成那次写入，
-  因此付款报错后请先核对余额，再决定是否重试。
-
 ### Fixed
 
+- Changing which currency is `primary` in `config/currencies.yml` no longer mixes two currencies. The database now records which currency its player accounts are in, and UltiEconomy refuses to start, before changing any balance, when the primary currency is a different one. The console says which currency to set back. Converting accounts to another currency is not supported (UltiKits/UltiEconomy#72).
+- **Upgrading directly from 2.0.0 now needs one extra step.** A database without that record starts normally when it has no accounts, or when no wallet is stored for the primary currency and every other configured currency has wallets. Otherwise the module does not start, because a 2.0.0 database and one whose primary currency was changed look the same. If the primary currency was never changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart; if it was changed, set the previous one back instead. The same refusal appears when another currency is added in the restart that first installs this version.
+- Known limitation: do not change the primary currency in the restart that first installs this version. If the new currency has no wallets yet, and the old one was removed from the file or the database comes directly from 2.0.0, the accounts are recorded as the new currency. No amount changes, but setting the old currency back is then refused. The first start logs the recorded currency, and the README explains how to correct a wrong record.
+- Vault's deprecated name-based methods now use the same account as their `OfflinePlayer` versions, for a player who is online or in the server's player cache. For any other name they create and credit nothing: deposits and withdrawals return a failure with `Player not found`. In offline mode a name in different letter case is another player and is refused. The lookup never makes a network request (UltiKits/UltiEconomy#75).
+- 在 `config/currencies.yml` 中更换 `primary` 主货币不再把两种货币混在一起。数据库现在会记录玩家账户用的是哪种货币；主货币与之不同时，UltiEconomy 会在改动任何余额之前拒绝启动，并在控制台说明应改回哪种货币。不支持把账户转换成另一种货币（UltiKits/UltiEconomy#72）。
+- **从 2.0.0 直接升级现在多一步。** 没有这条记录的数据库，在没有账户时，或主货币没有钱包记录且其他每种已配置货币都有钱包记录时，正常启动；否则模块不启动，因为 2.0.0 的数据库与更换过主货币的数据库看起来一样。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启；更换过的，请改回原来的主货币。在首次安装本版本的重启里新增其他货币时，也会这样拒绝启动。
+- 已知限制：不要在首次安装本版本的那次重启里更换主货币。如果新货币还没有钱包记录，且旧货币已从文件中删除或数据库直接来自 2.0.0，账户会被记为新货币。金额不变，但之后改回旧货币会被拒绝。首次启动会在日志中写明记录的货币，README 说明了如何更正错误记录。
+- Vault 已弃用的按玩家名调用的方法，现在对在线或在服务器玩家缓存中的玩家，与 `OfflinePlayer` 版本使用同一账户。其他名字不会创建账户或入账：存取款返回失败和“玩家不存在”。离线模式下，大小写不同的名字属于另一位玩家，会被拒绝。查找名字不会发起网络请求（UltiKits/UltiEconomy#75）。
 - The first transaction tax collected in a currency is no longer counted twice when the database stores the new treasury row
   but reports an error, such as a MySQL read timeout (UltiKits/UltiEconomy#108).
   数据库已存入新的国库记录却返回错误（例如 MySQL 读取超时）时，某货币的第一笔交易税不再重复计入国库（UltiKits/UltiEconomy#108）。
@@ -40,6 +36,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A database error while interest re-reads a balance that changed at the same moment no longer stops that payment for the
   remaining players. That balance gets no interest this time, and the log says so.
   发放利息时，若某个余额恰好被同时修改、重新读取又遇到数据库错误，不再中断其余玩家的本次利息。该余额本次不发利息，日志会说明。
+
+### Notes for server owners / 服主须知
+
+- **SQLite:** since UltiTools 7.8.0 the default is `sqlite.synchronous: NORMAL`. Balance changes survive a server process
+  crash, but a power loss or operating system crash can lose the last few. To sync every change as before, set
+  `sqlite.synchronous: FULL` in `plugins/UltiTools/config.yml` and restart.
+  **SQLite：** UltiTools 7.8.0 起默认为 `sqlite.synchronous: NORMAL`。服务器进程崩溃不会丢失余额变动，但断电或操作系统崩溃可能丢失最后几次。
+  若要像以前一样每次变动都落盘，请在 `plugins/UltiTools/config.yml` 中设 `sqlite.synchronous: FULL` 并重启。
+- **MySQL:** since UltiTools 7.8.0 a database read that stays silent for 30 seconds is cut off (`mysql.socketTimeout`). MySQL may
+  still finish the write, so check the balance before repeating a payment that ended in an error.
+  **MySQL：** UltiTools 7.8.0 起，数据库 30 秒没有响应就会中断读取（`mysql.socketTimeout`）。MySQL 仍可能完成那次写入，
+  因此付款报错后请先核对余额，再决定是否重试。
 
 ## [4.0.0] - 2026-12-07
 

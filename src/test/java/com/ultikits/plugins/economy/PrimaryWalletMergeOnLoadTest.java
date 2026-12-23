@@ -1,6 +1,7 @@
 package com.ultikits.plugins.economy;
 
 import com.ultikits.plugins.economy.config.EconomyConfig;
+import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
@@ -12,6 +13,7 @@ import com.ultikits.plugins.economy.testsupport.InMemoryDataOperator;
 import com.ultikits.plugins.economy.testsupport.SteppedOperator;
 import com.ultikits.ultitools.context.BeanRegistry;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.interfaces.impl.data.sqlite.SQLiteDataOperator;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
@@ -22,9 +24,14 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.ServicesManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
+import org.sqlite.SQLiteDataSource;
 
 import java.io.StringReader;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +39,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -50,6 +58,113 @@ import static org.mockito.Mockito.when;
 class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupport.LiveEconomy {
 
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+
+    private final InMemoryDataOperator<AccountCurrencyEntity> records =
+            InMemoryDataOperator.relational("economy_account_currency", AccountCurrencyEntity.class, null);
+
+    /** This database's accounts are recorded as holding coins, so a coins row is an unfinished 2.0.0 merge. */
+    private void recordCoins() {
+        AccountCurrencyEntity record = new AccountCurrencyEntity("coins");
+        record.setId("account-currency");
+        records.seed(record);
+    }
+
+    /** Coins was the primary currency until this start; the operator has just moved {@code primary} to gems. */
+    private static final String SWITCHED_TO_GEMS = "currencies:\n  coins:\n    initial-cash: 1000.0\n"
+            + "  gems:\n    initial-cash: 0.0\n    primary: true\n";
+
+    @Test
+    @DisplayName("#72: a start after the primary currency was changed refuses the module and writes to no wallet")
+    void changedPrimaryCurrencyRefusesTheModule() {
+        InMemoryDataOperator<PlayerAccountEntity> accounts =
+                InMemoryDataOperator.relational("economy_accounts", PlayerAccountEntity.class, null);
+        InMemoryDataOperator<CurrencyBalanceEntity> balances =
+                InMemoryDataOperator.relational("currency_balances", CurrencyBalanceEntity.class, null);
+        accounts.seed(PlayerAccountEntity.builder().uuid(STEVE.toString()).playerName("Steve").cash(100).bank(50).build());
+        balances.seed(CurrencyBalanceEntity.builder().uuid(STEVE.toString()).currencyId("gems").cash(7).bank(3).build());
+        UltiEconomy module = module(accounts, balances, mock(PluginLogger.class));
+        when(module.getCurrencyManager()).thenReturn(new CurrencyManager(
+                YamlConfiguration.loadConfiguration(new StringReader(SWITCHED_TO_GEMS))));
+        PluginManager pluginManager = mock(PluginManager.class);
+        when(pluginManager.getPlugin("Vault")).thenReturn(mock(Plugin.class));
+        ServicesManager services = mock(ServicesManager.class);
+
+        boolean started;
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pluginManager);
+            bukkit.when(Bukkit::getServicesManager).thenReturn(services);
+            started = module.registerSelf();
+        }
+
+        assertThat(accounts.getAll()).singleElement()
+                .satisfies(a -> assertThat(a.getCash() + "/" + a.getBank()).isEqualTo("100.0/50.0"));
+        assertThat(balances.getAll()).singleElement()
+                .satisfies(b -> assertThat(b.getCurrencyId() + "=" + b.getCash() + "/" + b.getBank()).isEqualTo("gems=7.0/3.0"));
+        assertThat(started).isFalse();
+        verify(services, never()).register(any(), any(), any(), any());
+    }
+
+    private static final String COINS_PRIMARY = "currencies:\n  coins:\n    initial-cash: 1000.0\n    primary: true\n"
+            + "  gems:\n    initial-cash: 0.0\n";
+
+    @Test
+    @DisplayName("#72: a wrong first record is logged, and the correction the error gives restores the accounts on real SQLite")
+    void wrongFirstRecordIsCorrectedAsTheErrorSays(@TempDir Path directory) throws Exception {
+        SQLiteDataSource database = new SQLiteDataSource();
+        database.setUrl("jdbc:sqlite:" + directory.resolve("UltiTools-Economy.db"));
+        // A 2.0.0 store of coins, started for the first time with the primary currency already moved to gems.
+        new SQLiteDataOperator<>(database, PlayerAccountEntity.class).insert(
+                PlayerAccountEntity.builder().uuid(STEVE.toString()).playerName("Steve").cash(100).bank(50).build());
+        new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class).insert(
+                CurrencyBalanceEntity.builder().uuid(STEVE.toString()).currencyId("coins").cash(7).bank(3).build());
+
+        PluginLogger logger = mock(PluginLogger.class);
+        assertThat(startOn(database, SWITCHED_TO_GEMS, logger)).isTrue();
+        verify(logger).info(contains("now records that its player accounts are in 'gems'"));
+        assertThat(stored(database)).containsExactly("account 100.0/50.0", "coins 7.0/3.0", "recorded gems");
+
+        logger = mock(PluginLogger.class);
+        assertThat(startOn(database, COINS_PRIMARY, logger)).isFalse();
+        verify(logger).error(contains("DELETE FROM economy_account_currency"));
+        verify(logger).error(contains("account-currency: coins"));
+
+        try (Connection connection = database.getConnection(); Statement statement = connection.createStatement()) {
+            assertThat(statement.executeUpdate("DELETE FROM economy_account_currency")).isOne();
+        }
+        assertThat(startOn(database, "account-currency: coins\n" + COINS_PRIMARY, mock(PluginLogger.class))).isTrue();
+        assertThat(stored(database)).containsExactly("account 107.0/53.0", "recorded coins");
+
+        // The declaration can be removed afterwards; a normal start logs no record again and changes nothing.
+        logger = mock(PluginLogger.class);
+        assertThat(startOn(database, COINS_PRIMARY, logger)).isTrue();
+        verify(logger, never()).info(anyString());
+        assertThat(stored(database)).containsExactly("account 107.0/53.0", "recorded coins");
+    }
+
+    private boolean startOn(SQLiteDataSource database, String currenciesYaml, PluginLogger logger) {
+        UltiEconomy module = module(new SQLiteDataOperator<>(database, PlayerAccountEntity.class),
+                new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class),
+                new SQLiteDataOperator<>(database, WalletMergeClaimEntity.class), logger);
+        DataOperator<AccountCurrencyEntity> stored = new SQLiteDataOperator<>(database, AccountCurrencyEntity.class);
+        when(module.getDataOperator(AccountCurrencyEntity.class)).thenReturn(stored);
+        when(module.getCurrencyManager()).thenReturn(new CurrencyManager(
+                YamlConfiguration.loadConfiguration(new StringReader(currenciesYaml))));
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+            return module.registerSelf();
+        }
+    }
+
+    private static List<String> stored(SQLiteDataSource database) {
+        List<String> rows = new ArrayList<>();
+        new SQLiteDataOperator<>(database, PlayerAccountEntity.class).getAll()
+                .forEach(a -> rows.add("account " + a.getCash() + "/" + a.getBank()));
+        new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class).getAll()
+                .forEach(b -> rows.add(b.getCurrencyId() + " " + b.getCash() + "/" + b.getBank()));
+        new SQLiteDataOperator<>(database, AccountCurrencyEntity.class).getAll()
+                .forEach(r -> rows.add("recorded " + r.getCurrencyId()));
+        return rows;
+    }
 
     private UltiEconomy module(DataOperator<PlayerAccountEntity> accounts,
                                DataOperator<CurrencyBalanceEntity> balances, PluginLogger logger) {
@@ -75,6 +190,7 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
         when(plugin.getDataOperator(PlayerAccountEntity.class)).thenReturn(accounts);
         when(plugin.getDataOperator(CurrencyBalanceEntity.class)).thenReturn(balances);
         when(plugin.getDataOperator(WalletMergeClaimEntity.class)).thenReturn(claims);
+        when(plugin.getDataOperator(AccountCurrencyEntity.class)).thenReturn(records);
         when(plugin.registerSelf()).thenCallRealMethod();
         return plugin;
     }
@@ -82,6 +198,7 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
     @Test
     @DisplayName("the second wallet is already merged when the Vault provider is registered")
     void mergeFinishesBeforeVault() {
+        recordCoins();
         InMemoryDataOperator<PlayerAccountEntity> accounts =
                 InMemoryDataOperator.relational("economy_accounts", PlayerAccountEntity.class, null);
         InMemoryDataOperator<CurrencyBalanceEntity> balances =
@@ -113,6 +230,7 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
     @Test
     @DisplayName("a merge that cannot finish refuses the module and registers nothing")
     void failedMergeRefusesTheModule() {
+        recordCoins();
         InMemoryDataOperator<PlayerAccountEntity> accounts =
                 InMemoryDataOperator.relational("economy_accounts", PlayerAccountEntity.class, null);
         @SuppressWarnings("unchecked")
@@ -141,6 +259,7 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
     @Test
     @DisplayName("on a database another server is merging, the module writes nothing to the wallets, waits for that server, and then starts")
     void waitsForTheServerHoldingTheClaim() {
+        recordCoins();
         InMemoryDataOperator<PlayerAccountEntity> accounts =
                 InMemoryDataOperator.relational("economy_accounts", PlayerAccountEntity.class, null);
         InMemoryDataOperator<CurrencyBalanceEntity> balances =

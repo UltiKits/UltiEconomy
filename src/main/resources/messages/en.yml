@@ -60,6 +60,35 @@ economy.help.withdraw: "Withdraw from bank"
 economy.help.withdraw_currency: "Withdraw (specific currency)"
 economy.interest.received: "<green>Bank interest received: <amount>"
 economy.interest.received_currency: "<green><currency> bank interest received: <amount>"
+economy.log.account_currency.changed: |-
+  UltiEconomy did not start. No balance was changed.
+  Reason: the existing balances are in '<recorded>', but the primary currency is now '<currency>'. Changing the primary currency once players have balances is not supported.
+  (1) To keep the balances in '<recorded>', edit plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml:
+  Set primary: true on '<recorded>' again (add it back under that id if it was removed or renamed), remove it from '<currency>', and restart.
+  (2) Only if the balances have always been in '<currency>' and '<recorded>' is wrong:
+  Stop every server that uses this database, back it up, and delete the wrong record:
+  DELETE FROM economy_account_currency;
+  (On JSON storage, delete the file account-currency.json in the folder economy_account_currency instead.)
+  Then make the next line the only account-currency line at the top level of the file above (no indentation), and restart:
+  account-currency: <currency>
+economy.log.account_currency.failed: |-
+  UltiEconomy did not start. No balance was changed.
+  Reason: the database could not be read or written while checking which currency the existing balances are in: <reason>
+  Fix the storage problem and restart.
+economy.log.account_currency.recorded: "This database now records that its player accounts are in '<currency>', the primary currency in config/currencies.yml. If the primary currency was changed just before this start, that is wrong: stop the server, make the previous currency primary again, and follow the error the next start logs."
+economy.log.account_currency.undefined: |-
+  UltiEconomy did not start. No balance was changed.
+  Reason: account-currency is '<declared>', but there is no currency with that id in plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml.
+  Correct the spelling in that file, or add the currency back if it was removed, and restart.
+economy.log.account_currency.unknown: |-
+  UltiEconomy did not start. No balance was changed.
+  Reason: the database does not record which currency the existing balances are in. Guessing could mix the money of two currencies.
+  (1) If the primary currency was never changed and has always been '<currency>' (usual when upgrading from 2.0.0):
+  Add the next line at the top level (no indentation) of plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml, and restart:
+  account-currency: <currency>
+  (2) If the primary currency was changed:
+  In that file, make the original currency primary again and restart. Do not add the line above: a wrong one mixes balances that cannot be separated again.
+  If this message appears again after that, follow (1).
 economy.log.account_update_failed: "Failed to update account: <reason>"
 economy.log.balance_update_failed: "Failed to update balance: <reason>"
 economy.log.interest_row_gone: "The stored balance row no longer exists (another writer removed it after this payment read it)"

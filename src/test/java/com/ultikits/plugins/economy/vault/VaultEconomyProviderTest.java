@@ -6,16 +6,19 @@ import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import net.milkbowl.vault.economy.EconomyResponse;
+import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -332,85 +335,129 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         }
     }
 
+    /**
+     * UltiKits/UltiEconomy#75: the name-based overloads act on the account of the player the server
+     * already knows under that name, and refuse any other name without touching storage.
+     */
     @Nested
-    @DisplayName("Deprecated String-based Methods")
-    class DeprecatedStringTests {
+    @DisplayName("Name-based methods")
+    class NameBasedTests {
 
-        @Test
-        @DisplayName("getBalance by name delegates to OfflinePlayer method")
-        void getBalanceByName() {
-            // String-based methods are deprecated stubs — return 0
-            assertThat(provider.getBalance("Steve")).isEqualTo(0);
+        private <T> T known(Supplier<T> call) {
+            return resolving("Steve", offlinePlayer, call);
+        }
+
+        private <T> T resolving(String name, OfflinePlayer player, Supplier<T> call) {
+            return resolving(name, player, false, call);
+        }
+
+        /** Runs {@code call} on a server whose player cache answers {@code name} with {@code player}. */
+        private <T> T resolving(String name, OfflinePlayer player, boolean onlineMode, Supplier<T> call) {
+            try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+                bukkit.when(Bukkit::getOnlineMode).thenReturn(onlineMode);
+                bukkit.when(() -> Bukkit.getOfflinePlayerIfCached(name)).thenReturn(player);
+                T result = call.get();
+                // The lookup that may ask Mojang and block the server thread is never used.
+                bukkit.verify(() -> Bukkit.getOfflinePlayer(anyString()), never());
+                return result;
+            }
         }
 
         @Test
-        @DisplayName("has by name delegates")
-        void hasByName() {
-            assertThat(provider.has("Steve", 500.0)).isFalse();
+        @DisplayName("a known name reads the same account as its OfflinePlayer")
+        void knownNameReads() {
+            when(economyService.hasAccount(PLAYER_UUID)).thenReturn(true);
+            when(economyService.getCash(PLAYER_UUID)).thenReturn(750.0);
+
+            assertThat(known(() -> provider.hasAccount("Steve"))).isTrue();
+            assertThat(known(() -> provider.hasAccount("Steve", "world"))).isTrue();
+            assertThat(known(() -> provider.getBalance("Steve"))).isEqualTo(750.0);
+            assertThat(known(() -> provider.getBalance("Steve", "world"))).isEqualTo(750.0);
+            assertThat(known(() -> provider.has("Steve", 750.0))).isTrue();
+            assertThat(known(() -> provider.has("Steve", "world", 750.0))).isTrue();
+            assertThat(known(() -> provider.has("Steve", 750.01))).isFalse();
         }
 
         @Test
-        @DisplayName("hasAccount by name returns false (deprecated stub)")
-        void hasAccountByName() {
-            assertThat(provider.hasAccount("Steve")).isFalse();
+        @DisplayName("a known name creates, credits and debits the same account as its OfflinePlayer")
+        void knownNameWrites() {
+            when(economyService.createAccountIfAbsent(PLAYER_UUID, "Steve")).thenReturn(true);
+            when(economyService.addCashWithBalance(PLAYER_UUID, 25.0)).thenReturn(OptionalDouble.of(125.0));
+            when(economyService.takeCashWithBalance(PLAYER_UUID, 25.0)).thenReturn(OptionalDouble.of(75.0));
+
+            assertThat(known(() -> provider.createPlayerAccount("Steve"))).isTrue();
+            assertThat(known(() -> provider.createPlayerAccount("Steve", "world"))).isTrue();
+            for (EconomyResponse credit : List.of(known(() -> provider.depositPlayer("Steve", 25.0)),
+                    known(() -> provider.depositPlayer("Steve", "world", 25.0)))) {
+                assertThat(credit.type).isEqualTo(EconomyResponse.ResponseType.SUCCESS);
+                assertThat(credit.amount).isEqualTo(25.0);
+                assertThat(credit.balance).isEqualTo(125.0);
+            }
+            for (EconomyResponse debit : List.of(known(() -> provider.withdrawPlayer("Steve", 25.0)),
+                    known(() -> provider.withdrawPlayer("Steve", "world", 25.0)))) {
+                assertThat(debit.type).isEqualTo(EconomyResponse.ResponseType.SUCCESS);
+                assertThat(debit.amount).isEqualTo(25.0);
+                assertThat(debit.balance).isEqualTo(75.0);
+            }
         }
 
         @Test
-        @DisplayName("hasAccount by name with world returns false (deprecated stub)")
-        void hasAccountByNameWithWorld() {
-            assertThat(provider.hasAccount("Steve", "world")).isFalse();
+        @DisplayName("an unknown name creates and credits nothing, and says the player was not found")
+        void unknownNameIsRefused() {
+            assertRefused("Nobody", null);
         }
 
         @Test
-        @DisplayName("getBalance by name with world returns 0 (deprecated stub)")
-        void getBalanceByNameWithWorld() {
-            assertThat(provider.getBalance("Steve", "world")).isEqualTo(0);
+        @DisplayName("in offline mode a name in other letter case is another player, so every method refuses it")
+        void otherLetterCaseIsRefusedInOfflineMode() {
+            // The server's lookup ignores case, so asking for "STEVE" finds Steve, whose account is his own.
+            assertRefused("STEVE", offlinePlayer);
         }
 
         @Test
-        @DisplayName("has by name with world returns false (deprecated stub)")
-        void hasByNameWithWorld() {
-            assertThat(provider.has("Steve", "world", 500.0)).isFalse();
+        @DisplayName("in offline mode a cached player whose name the server cannot tell is refused")
+        void namelessPlayerIsRefusedInOfflineMode() {
+            assertRefused("Steve", mock(OfflinePlayer.class));
         }
 
         @Test
-        @DisplayName("createPlayerAccount by name returns false (deprecated stub)")
-        void createPlayerAccountByName() {
-            assertThat(provider.createPlayerAccount("Steve")).isFalse();
+        @DisplayName("in online mode letter case does not matter, because no two accounts differ only in case")
+        void otherLetterCaseIsTheSamePlayerInOnlineMode() {
+            when(economyService.getCash(PLAYER_UUID)).thenReturn(750.0);
+
+            assertThat(resolving("STEVE", offlinePlayer, true, () -> provider.getBalance("STEVE"))).isEqualTo(750.0);
+        }
+
+        /** Every name-based method refuses {@code name}, which the server's lookup answers with {@code found}. */
+        private void assertRefused(String name, OfflinePlayer found) {
+            assertThat(resolving(name, found, () -> provider.hasAccount(name))).isFalse();
+            assertThat(resolving(name, found, () -> provider.hasAccount(name, "world"))).isFalse();
+            assertThat(resolving(name, found, () -> provider.createPlayerAccount(name))).isFalse();
+            assertThat(resolving(name, found, () -> provider.createPlayerAccount(name, "world"))).isFalse();
+            assertThat(resolving(name, found, () -> provider.getBalance(name))).isZero();
+            assertThat(resolving(name, found, () -> provider.getBalance(name, "world"))).isZero();
+            assertThat(resolving(name, found, () -> provider.has(name, 0.0))).isFalse();
+            assertThat(resolving(name, found, () -> provider.has(name, "world", 0.0))).isFalse();
+            for (EconomyResponse refused : List.of(resolving(name, found, () -> provider.depositPlayer(name, 25.0)),
+                    resolving(name, found, () -> provider.depositPlayer(name, "world", 25.0)),
+                    resolving(name, found, () -> provider.withdrawPlayer(name, 25.0)),
+                    resolving(name, found, () -> provider.withdrawPlayer(name, "world", 25.0)))) {
+                assertThat(refused.type).isEqualTo(EconomyResponse.ResponseType.FAILURE);
+                assertThat(refused.amount).isZero();
+                assertThat(refused.balance).isZero();
+                assertThat(refused.errorMessage).isEqualTo("Player not found");
+            }
+            verifyNoInteractions(economyService);
         }
 
         @Test
-        @DisplayName("createPlayerAccount by name with world returns false (deprecated stub)")
-        void createPlayerAccountByNameWithWorld() {
-            assertThat(provider.createPlayerAccount("Steve", "world")).isFalse();
-        }
-
-        @Test
-        @DisplayName("withdrawPlayer by name returns failure (deprecated stub)")
-        void withdrawPlayerByName() {
-            EconomyResponse response = provider.withdrawPlayer("Steve", 100.0);
-            assertThat(response.transactionSuccess()).isFalse();
-        }
-
-        @Test
-        @DisplayName("withdrawPlayer by name with world returns failure (deprecated stub)")
-        void withdrawPlayerByNameWithWorld() {
-            EconomyResponse response = provider.withdrawPlayer("Steve", "world", 100.0);
-            assertThat(response.transactionSuccess()).isFalse();
-        }
-
-        @Test
-        @DisplayName("depositPlayer by name returns failure (deprecated stub)")
-        void depositPlayerByName() {
-            EconomyResponse response = provider.depositPlayer("Steve", 100.0);
-            assertThat(response.transactionSuccess()).isFalse();
-        }
-
-        @Test
-        @DisplayName("depositPlayer by name with world returns failure (deprecated stub)")
-        void depositPlayerByNameWithWorld() {
-            EconomyResponse response = provider.depositPlayer("Steve", "world", 100.0);
-            assertThat(response.transactionSuccess()).isFalse();
+        @DisplayName("a null or blank name is an unknown name, not an exception")
+        void missingNameIsRefused() {
+            for (String name : new String[]{null, "", " "}) {
+                assertThat(provider.hasAccount(name)).isFalse();
+                assertThat(provider.depositPlayer(name, 25.0).errorMessage).isEqualTo("Player not found");
+            }
+            verifyNoInteractions(economyService);
         }
     }
 

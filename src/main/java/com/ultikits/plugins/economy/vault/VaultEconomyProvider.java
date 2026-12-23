@@ -8,6 +8,7 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
 import net.milkbowl.vault.economy.EconomyResponse.ResponseType;
+import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 
 import java.util.Collections;
@@ -16,14 +17,14 @@ import java.util.List;
 /**
  * Vault Economy adapter that delegates all operations to EconomyService.
  * Implements Economy directly (not AbstractEconomy) since our service is UUID-based.
- * String-based deprecated methods return zero/false stubs since we can't reliably
- * resolve player names to UUIDs without Bukkit dependency in this class.
+ * The deprecated name-based methods act on the player the server already knows under that name (online,
+ * or in its player cache) and refuse any other name: Bukkit's full lookup may ask Mojang and block the
+ * calling thread, and in offline mode it makes up an identity for any name (UltiKits/UltiEconomy#75).
  * Vault's "bank" methods (shared/guild banks) are NOT_IMPLEMENTED — UltiEconomy's
  * bank feature is per-player, exposed through our own commands, not through Vault.
  * <p>
  * A failed response's error message is looked up in the module's catalogue: shop and sign plugins
- * show it to the player, so it follows the server's language. The deprecated name-based methods keep
- * a fixed English message, since only a plugin developer ever reads it.
+ * show it to the player, so it follows the server's language.
  */
 public class VaultEconomyProvider implements Economy {
 
@@ -77,6 +78,23 @@ public class VaultEconomyProvider implements Economy {
         return EconomyText.primaryCurrencyName(messages, config);
     }
 
+    /**
+     * The player the server already knows as {@code playerName}, without a network request; null when none.
+     * The server's lookup ignores letter case. In offline mode {@code Steve} and {@code STEVE} are two players
+     * with two accounts, so there the name must match exactly.
+     */
+    private static OfflinePlayer known(String playerName) {
+        if (playerName == null || playerName.isBlank()) {
+            return null;
+        }
+        OfflinePlayer player = Bukkit.getOfflinePlayerIfCached(playerName);
+        return player == null || Bukkit.getOnlineMode() || playerName.equals(player.getName()) ? player : null;
+    }
+
+    private EconomyResponse unknownPlayer() {
+        return new EconomyResponse(0, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.player_not_found"));
+    }
+
     // ========================
     // Account operations
     // ========================
@@ -93,12 +111,13 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public boolean hasAccount(String playerName) {
-        return false; // Deprecated — cannot resolve name to UUID without Bukkit
+        OfflinePlayer player = known(playerName);
+        return player != null && hasAccount(player);
     }
 
     @Override
     public boolean hasAccount(String playerName, String worldName) {
-        return false;
+        return hasAccount(playerName);
     }
 
     @Override
@@ -117,12 +136,13 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public boolean createPlayerAccount(String playerName) {
-        return false;
+        OfflinePlayer player = known(playerName);
+        return player != null && createPlayerAccount(player);
     }
 
     @Override
     public boolean createPlayerAccount(String playerName, String worldName) {
-        return false;
+        return createPlayerAccount(playerName);
     }
 
     // ========================
@@ -141,12 +161,13 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public double getBalance(String playerName) {
-        return 0;
+        OfflinePlayer player = known(playerName);
+        return player == null ? 0 : getBalance(player);
     }
 
     @Override
     public double getBalance(String playerName, String world) {
-        return 0;
+        return getBalance(playerName);
     }
 
     @Override
@@ -161,18 +182,19 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public boolean has(String playerName, double amount) {
-        return false;
+        OfflinePlayer player = known(playerName);
+        return player != null && has(player, amount);
     }
 
     @Override
     public boolean has(String playerName, String worldName, double amount) {
-        return false;
+        return has(playerName, amount);
     }
 
     private EconomyResponse unchangedBalance(OfflinePlayer player) {
         var account = economyService.getAccount(player.getUniqueId());
         if (account == null) {
-            return new EconomyResponse(0, 0, ResponseType.FAILURE, EconomyText.plain(messages, "economy.error.player_not_found"));
+            return unknownPlayer();
         }
         return new EconomyResponse(0, account.getCash(), ResponseType.SUCCESS, "");
     }
@@ -215,12 +237,13 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public EconomyResponse withdrawPlayer(String playerName, double amount) {
-        return new EconomyResponse(amount, 0, ResponseType.FAILURE, "Deprecated string-based method");
+        OfflinePlayer player = known(playerName);
+        return player == null ? unknownPlayer() : withdrawPlayer(player, amount);
     }
 
     @Override
     public EconomyResponse withdrawPlayer(String playerName, String worldName, double amount) {
-        return new EconomyResponse(amount, 0, ResponseType.FAILURE, "Deprecated string-based method");
+        return withdrawPlayer(playerName, amount);
     }
 
     // ========================
@@ -257,12 +280,13 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public EconomyResponse depositPlayer(String playerName, double amount) {
-        return new EconomyResponse(amount, 0, ResponseType.FAILURE, "Deprecated string-based method");
+        OfflinePlayer player = known(playerName);
+        return player == null ? unknownPlayer() : depositPlayer(player, amount);
     }
 
     @Override
     public EconomyResponse depositPlayer(String playerName, String worldName, double amount) {
-        return new EconomyResponse(amount, 0, ResponseType.FAILURE, "Deprecated string-based method");
+        return depositPlayer(playerName, amount);
     }
 
     // ========================

@@ -5,6 +5,7 @@ import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.config.ConfigRanges;
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.ultitools.text.Messages;
+import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.service.CurrencyManager;
@@ -523,6 +524,8 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
         when(plugin.getDataOperator(CurrencyBalanceEntity.class)).thenReturn(
                 InMemoryDataOperator.relational("currency_balances", CurrencyBalanceEntity.class, null));
         when(context.getBean(EconomyService.class)).thenReturn(mock(EconomyService.class));
+        when(plugin.getDataOperator(AccountCurrencyEntity.class)).thenReturn(
+                InMemoryDataOperator.relational("economy_account_currency", AccountCurrencyEntity.class, null));
         when(plugin.registerSelf()).thenCallRealMethod();
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {

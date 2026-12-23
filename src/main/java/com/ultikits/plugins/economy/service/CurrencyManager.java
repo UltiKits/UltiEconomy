@@ -16,6 +16,7 @@ public class CurrencyManager {
     private final Map<String, CurrencyDefinition> currencies = new LinkedHashMap<>();
     private final String primaryCurrencyId;
     private final ConfigurationSection primarySection;
+    private final String declaredAccountCurrency;
     // Each non-primary currency whose max-bank-balance the module refused: {id, value as written} (UltiKits/UltiEconomy#35)
     private final List<Map.Entry<String, Double>> refusedBankCaps = new ArrayList<>();
     // config.yml's currency-name and currency-symbol, read live (UltiKits/UltiEconomy#32); null until set
@@ -84,6 +85,16 @@ public class CurrencyManager {
         }
         this.primaryCurrencyId = foundPrimary;
         this.primarySection = foundSection;
+        String declared = yaml.getString("account-currency");
+        this.declaredAccountCurrency = declared == null || declared.isBlank() ? null : declared.trim();
+    }
+
+    /**
+     * The currency the operator says the existing account balances are in ({@code account-currency}), or
+     * null when not set. Read only for a database that has no record of it (UltiKits/UltiEconomy#72).
+     */
+    public String getDeclaredAccountCurrency() {
+        return declaredAccountCurrency;
     }
 
     public Map<String, Double> getRefusedInitialCash() {

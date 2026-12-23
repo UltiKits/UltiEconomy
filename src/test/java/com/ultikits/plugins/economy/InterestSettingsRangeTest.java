@@ -1,6 +1,7 @@
 package com.ultikits.plugins.economy;
 
 import com.ultikits.plugins.economy.config.EconomyConfig;
+import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
@@ -63,6 +64,8 @@ class InterestSettingsRangeTest extends com.ultikits.plugins.economy.testsupport
                 InMemoryDataOperator.relational("currency_balances", CurrencyBalanceEntity.class, null));
         when(plugin.getDataOperator(WalletMergeClaimEntity.class)).thenReturn(
                 InMemoryDataOperator.relational("economy_wallet_merge_claim", WalletMergeClaimEntity.class, null));
+        when(plugin.getDataOperator(AccountCurrencyEntity.class)).thenReturn(
+                InMemoryDataOperator.relational("economy_account_currency", AccountCurrencyEntity.class, null));
         when(plugin.registerSelf()).thenCallRealMethod();
         return plugin;
     }

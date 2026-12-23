@@ -9,7 +9,7 @@ UltiTools-API 的完整 Vault 经济提供者模块。支持双钱包（现金 +
 
 ## Features / 功能
 
-- **Vault Economy** - Full Vault API integration as economy provider / 完整 Vault API 经济提供者
+- **Vault Economy** - Vault economy provider (no shared banks). Deprecated name-based calls work for players who are online or in the server's player cache; other names are refused. In offline mode the name's letter case must match exactly / Vault 经济提供者（不含共享银行）。已弃用的按玩家名调用适用于在线或在服务器玩家缓存中的玩家，其他名字会被拒绝。离线模式下名字的大小写必须完全一致
 - **Dual Wallet** - Separate cash and bank balances / 现金和银行双钱包
 - **Bank System** - Deposit, withdraw, min deposit, max balance / 存款、取款、最低存款、最高余额
 - **Interest** - Bank interest on a configurable interval (30 minutes by default), off by default / 按可配置间隔（默认 30 分钟）发放的银行利息，默认关闭
@@ -97,6 +97,30 @@ tax:
 - **UltiTools-API 7.8.0 or later**
 - **Vault 1.7.3** (required) - Economy API framework
 - **PlaceholderAPI 2.12.3 or later** (optional) - Placeholder support
+
+## Changing The Primary Currency / 更换主货币
+
+Do not change which currency is `primary` in `config/currencies.yml` (`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`) once players have accounts. The accounts keep the old currency's amounts, so UltiEconomy refuses to start, without changing any balance, until the previous primary currency is set again.
+
+An older database may not show which currency its accounts are in, mainly when upgrading directly from 2.0.0, or when a currency is added in the same restart that first installs this version. UltiEconomy then does not start and says so in the console. If the primary currency has never been changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart. If it was changed, set the previous one back instead, without that line; if UltiEconomy then still asks for the line, add it with the previous one's id. Declaring the wrong currency mixes balances that cannot be separated again. The line is read only once and can then be removed.
+
+The first start logs which currency it recorded for the accounts. Do not change the primary currency in the restart that first installs this version: if the new currency has no wallets yet, the change may not be noticed, for example when upgrading directly from 2.0.0 or when the old currency was removed from the file. The amounts stay the same, but they are recorded as the new currency, and setting the old one back is then refused. To correct a wrong record:
+
+1. Stop every server that uses this database and back it up.
+2. Delete the record: `DELETE FROM economy_account_currency;` (SQLite: `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`). On JSON storage, delete `account-currency.json` in the `economy_account_currency` folder.
+3. In `config/currencies.yml`, make the currency the accounts have really always held primary again and add `account-currency: <its id>` at the top level.
+4. Start the server. Any wallets still stored for that currency are added to the accounts, as in every upgrade from 2.0.0. Do not use these steps to switch to another currency.
+
+已有玩家账户后，不要在 `config/currencies.yml`（`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`）中更换 `primary` 主货币。账户里存的仍是原货币的金额，因此 UltiEconomy 会拒绝启动且不改动任何余额，直到改回原来的主货币。
+
+旧数据库可能无法判断账户用的是哪种货币，主要出现在从 2.0.0 直接升级时，或在首次安装本版本的同一次重启里新增货币时；此时 UltiEconomy 不启动，并在控制台说明。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启。更换过的，请改回原来的主货币，不要加这一行；改回后仍要求加入时，再用原货币的 ID 加入。声明错误会把余额混在一起且无法再分开。该行只读取一次，之后可以删除。
+
+首次启动会在日志中写明为账户记录了哪种货币。不要在首次安装本版本的那次重启里更换主货币：如果新货币还没有钱包记录，可能检测不到更换，例如从 2.0.0 直接升级，或旧货币已从文件中删除。金额不变，但会被记为新货币，之后改回旧货币会被拒绝。更正错误记录的步骤：
+
+1. 停止所有使用此数据库的服务器，并备份数据库。
+2. 删除记录：`DELETE FROM economy_account_currency;`（SQLite 文件为 `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`）。JSON 存储则删除 `economy_account_currency` 文件夹中的 `account-currency.json`。
+3. 在 `config/currencies.yml` 中，把账户实际一直使用的货币改回主货币，并在顶层加入 `account-currency: <该货币 ID>`。
+4. 启动服务器。该货币仍存有的钱包会并入账户，与从 2.0.0 升级时相同。不要用这些步骤换成另一种货币。
 
 ## Upgrading From 3.x / 从 3.x 升级
 
