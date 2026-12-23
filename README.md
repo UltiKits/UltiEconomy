@@ -24,11 +24,11 @@ UltiTools-API 的完整 Vault 经济提供者模块。支持双钱包（现金 +
 
 `/pay` and `EconomyService` transfers commit both wallets together on the framework's SQLite, MySQL and JSON backends. An interrupted transaction leaves neither wallet changed; a committed transfer survives a restart or a server process crash. After a power loss or an operating system crash, SQLite can lose the last few committed balance changes under the framework's default `sqlite.synchronous: NORMAL`; a transfer is still kept or lost as a whole. Set `sqlite.synchronous: FULL` in `plugins/UltiTools/config.yml` and restart to sync every commit. The JSON backend's framework warning about a filesystem that cannot force its journal directory still applies to power loss. Transaction tax is deposited into the treasury separately after the wallet transaction, so a treasury failure can still leave that tax uncollected. Separate Vault withdrawal and deposit calls made by another plugin are not one module transfer and are not made atomic by this change.
 
-If the database connection fails during commit, both wallets may already have changed even though the caller sees an error. Check both balances before retrying; the module does not retry or refund an unknown commit outcome. On MySQL the same applies to any balance change that reaches the framework's `mysql.socketTimeout` (30 seconds by default): the database may still finish the write after the command reports an error.
+If the database connection fails during commit, both wallets may already have changed even though the caller sees an error. Check both balances before retrying; the module does not retry or refund an unknown commit outcome. On MySQL the same applies to any balance change that reaches the framework's `mysql.socketTimeout` (30 seconds by default): the database may still finish the write after the command reports an error. If creating or redeeming a money note ends in an error, check the balance before using that note or trying again.
 
 `/pay` 和 `EconomyService` 转账在框架的 SQLite、MySQL、JSON 后端上将两个钱包共同提交；事务中断时两个钱包都不变，已提交的转账在重启或服务器进程崩溃后保留。断电或操作系统崩溃时，SQLite 在框架默认的 `sqlite.synchronous: NORMAL` 下可能丢失最后几次已提交的余额变动，但一笔转账仍然要么整笔保留、要么整笔丢失；在 `plugins/UltiTools/config.yml` 中设 `sqlite.synchronous: FULL` 并重启，可让每次提交都落盘。若文件系统无法强制落盘日志目录，JSON 后端关于断电风险的框架警告仍然适用。转账税在钱包事务之后单独存入国库，国库失败仍可能导致该笔税未入库。其他插件分别发起的 Vault 扣款与入账不是一次模块转账，本改动不保证这两个独立调用的原子性。
 
-数据库连接在提交时失败，可能出现双方余额已改变、调用方却收到错误的情况。重试前请先核对双方余额；模块不会对提交结果未知的事务自动重试或退款。MySQL 上任何达到框架 `mysql.socketTimeout`（默认 30 秒）的余额变动同理：命令报错后，数据库仍可能完成这次写入。
+数据库连接在提交时失败，可能出现双方余额已改变、调用方却收到错误的情况。重试前请先核对双方余额；模块不会对提交结果未知的事务自动重试或退款。MySQL 上任何达到框架 `mysql.socketTimeout`（默认 30 秒）的余额变动同理：命令报错后，数据库仍可能完成这次写入。开出或兑换纸币报错后，请先核对余额，再使用这张纸币或重试。
 
 ## Transfer and redemption failure feedback / 转账与兑换失败提示
 
