@@ -117,10 +117,15 @@ the `double` nearest to the exact decimal result, so a balance such as `956.7399
 by ordinary fractional income, can be moved like any other (#119). If either balance would end up more
 than 1% of the amount, or more than 0.0001, away from the exact result, or would overflow, the
 player sees `Invalid amount` in English and both balances stay unchanged (#102). In practice that
-is a balance too large to hold the change, or an amount too small for the balance.
+is a balance too large to hold the change, or an amount too small for the balance. From about
+1,000,000,000,000 (one trillion), a balance with a rounding tail can be refused for an ordinary amount
+too; another amount may work.
 
-A player can deposit, withdraw or pay the whole balance they are shown, even when the stored number
-is a rounding tail short of it; the balance is then 0. `/note` and `/eco take` compare the stored number.
+Below 100,000,000,000 (100 billion), a player can deposit, withdraw or pay the whole balance they
+are shown, even when the stored number is a rounding tail short of it; the balance is then 0. Above
+that, the whole balance can be refused with `Invalid amount`, and one cent less works. A maximum bank
+balance ignores a rounding tail in the same way, so a bank can be filled exactly to it. `/note` and
+`/eco take` compare the stored number.
 
 `DepositCommand` — class-level `@CmdExecutor(permission = "ultieconomy.deposit", alias =
 {"deposit", "ck"})`. Gated at the method body by `EconomyConfig#isBankEnabled` for the

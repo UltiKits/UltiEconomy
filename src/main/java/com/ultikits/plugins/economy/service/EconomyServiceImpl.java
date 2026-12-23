@@ -322,7 +322,7 @@ public class EconomyServiceImpl implements EconomyService {
         return drift.compareTo(delta.abs().movePointLeft(2).min(MAX_DRIFT)) <= 0 ? updated : Double.NaN;
     }
 
-    /** Whether {@code balance} cannot pay {@code amount}; it can always pay what the player is shown. */
+    /** Whether {@code balance} cannot pay {@code amount}; up to 100 billion it can pay what the player is shown. */
     private static boolean lacks(double balance, double amount) {
         return balance < amount && (!Double.isFinite(balance)
                 || AmountFormat.withoutTail(balance).compareTo(BigDecimal.valueOf(amount)) < 0);
@@ -387,7 +387,9 @@ public class EconomyServiceImpl implements EconomyService {
                 lastFailure.set(Failure.INVALID);
                 return false;
             }
-            if (maxBalance <= 0 || updatedBank <= maxBalance) {
+            // A rounding tail is not money over the cap (#119).
+            if (maxBalance <= 0 || updatedBank <= maxBalance
+                    || AmountFormat.withoutTail(updatedBank).doubleValue() <= maxBalance) {
                 money.restore(row, updatedCash, updatedBank);
                 return true;
             }
