@@ -98,11 +98,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tax.enabled: false` now switches off the wealth tax as well as the transaction tax.
 - A command amount with more digits than a balance can store is refused with `Invalid amount` instead of being rounded. This
   covers `/pay`, `/deposit`, `/withdraw`, `/note` and `/eco` (UltiKits/UltiEconomy#99).
-- Rounding can no longer make `/pay`, `/deposit` or `/withdraw` change one balance by a different amount than the other. When a
-  balance cannot take the exact amount, for example because it is extremely large, the player sees `Invalid amount` and
-  nothing changes (UltiKits/UltiEconomy#93, UltiKits/UltiEconomy#102).
-- Displayed balances and placeholders are cut to two decimals instead of rounded, so a player no longer sees a cent they
-  cannot spend. Stored balances are unchanged (UltiKits/UltiEconomy#77).
+- Rounding can no longer make `/pay`, `/deposit` or `/withdraw` change one balance by a noticeably different amount than the
+  other. When a balance is too large to change by the amount entered, the player sees `Invalid amount` and nothing changes
+  (UltiKits/UltiEconomy#93, UltiKits/UltiEconomy#102).
+- A balance that really holds part of a cent is no longer rounded up on display and in placeholders: 0.196 is shown as 0.19,
+  not 0.20. Other balances look the same, and stored balances are unchanged.
 - Interest payments and leaderboard refreshes no longer read and write all accounts on the server thread. A run is skipped
   while the previous one is still working (UltiKits/UltiEconomy#80, UltiKits/UltiEconomy#81).
 - For plugins that use this module's Java API: an own implementation of `EconomyService` must add
@@ -113,10 +113,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tax.enabled: false` 现在同时关闭交易税和财富税。
 - 命令金额的位数超出余额能保存的精度时，现在提示“无效的金额”，不再自动舍入。涉及 `/pay`、`/deposit`、`/withdraw`、`/note` 和 `/eco`
   （UltiKits/UltiEconomy#99）。
-- `/pay`、`/deposit`、`/withdraw` 不再因为舍入而让两边的变动金额不一致。余额无法准确增减该金额时，例如余额极大，玩家会看到“无效的金额”，
+- `/pay`、`/deposit`、`/withdraw` 不再因为舍入而让两边的变动金额明显不一致。余额大到无法按输入的金额增减时，玩家会看到“无效的金额”，
   双方余额都不变（UltiKits/UltiEconomy#93、UltiKits/UltiEconomy#102）。
-- 显示的余额和占位符现在截断到两位小数，不再四舍五入，玩家不会再看到花不出去的一分钱。存储的余额不变
-  （UltiKits/UltiEconomy#77）。
+- 余额确实带有不足一分的部分时，显示和占位符不再进位：0.196 显示为 0.19，不再是 0.20。其他余额的显示不变，存储的余额也不变。
 - 发放利息和刷新排行榜不再在服务器主线程上读写全部账户。上一次还没做完时，跳过本次（UltiKits/UltiEconomy#80、
   UltiKits/UltiEconomy#81）。
 - 对使用本模块 Java API 的插件：自行实现 `EconomyService` 的，须新增 `createAccountIfAbsent(UUID, String)`；只调用的无需改动。
@@ -138,6 +137,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   was created and not load (UltiKits/UltiEconomy#91).
 - `/note` with a full inventory no longer takes the cash without giving a note. The player keeps the cash and is asked to make
   room (UltiKits/UltiEconomy#71).
+- `/pay`, `/deposit` and `/withdraw` can now move the whole balance the player is shown. Before, they could answer
+  `Insufficient balance` after purchases with decimals, because the stored balance was a tiny fraction short. Known
+  limitation: `/note`, `/eco take` and payments by other plugins through Vault can still be refused in that case, as in
+  4.0.0; any smaller amount works (UltiKits/UltiEconomy#120).
 - When creating or redeeming a money note ends in a database error, the player is now told that the result is unknown and to
   contact an administrator, and one log line gives the player, amount, currency and reason. Known limitation: the module does
   not find out whether the cash was changed, so the balance may not match the notes. The README explains how to check
@@ -177,6 +180,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 全新安装可以正常启动。在较新的 UltiTools 上（7.7.1 上出现过），4.0.0 可能在 `config/currencies.yml` 创建之前就读取它，导致模块不加载
   （UltiKits/UltiEconomy#91）。
 - 背包已满时，`/note` 不再扣了现金却不给纸币。现金保留，并提示玩家腾出空间（UltiKits/UltiEconomy#71）。
+- `/pay`、`/deposit`、`/withdraw` 现在可以用光显示出来的余额。以前在带小数的消费之后，存储的余额可能差极小的尾数，因而提示余额不足。
+  已知限制：`/note`、`/eco take` 和其他插件通过 Vault 的扣款在这种情况下仍可能被拒绝，与 4.0.0 相同；金额稍小一点即可
+  （UltiKits/UltiEconomy#120）。
 - 开票或兑换纸币时数据库报错，玩家现在会收到“结果无法确认、请联系管理员”的提示，日志用一行写明玩家、金额、货币和原因。已知限制：模块不会
   查明现金是否已改动，因此余额可能与纸币对不上。核对方法见 README（UltiKits/UltiEconomy#109）。
 - 手持一叠纸币右键点击普通方块，一次现在只兑换一张，不再兑换两张。

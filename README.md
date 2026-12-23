@@ -41,11 +41,15 @@ To settle one: ask the player not to use notes until you are done, wait until th
 
 ## Transfer and redemption failure feedback / 转账与兑换失败提示
 
-If a `/pay` debit or after-tax credit would round, the sender sees `Invalid amount` and neither wallet changes. A failed receiver credit rolls back both wallets. If note redemption fails, the player keeps the note. Both paths report `Invalid amount` when the credit would overflow, `Operation failed` when the credit could not be made (a note whose credit ends in a database error has an unknown result, see the known limit above), and a busy message when conditional-write retries run out. An unaffordable debit still reports `Insufficient balance`. There is no compensating refund or refund-failed state (#45, #73).
+If a balance is too large to change by the amount of a `/pay`, the sender sees `Invalid amount` and neither wallet changes; `/deposit` and `/withdraw` do the same. Balances with decimals of an ordinary size are not affected. A failed receiver credit rolls back both wallets. If note redemption fails, the player keeps the note. Both paths report `Invalid amount` when the credit would overflow, `Operation failed` when the credit could not be made (a note whose credit ends in a database error has an unknown result, see the known limit above), and a busy message when conditional-write retries run out. An unaffordable debit still reports `Insufficient balance`. There is no compensating refund or refund-failed state (#45, #73).
+
+**Known limit: spending the whole balance (UltiKits/UltiEconomy#120).** After purchases with decimals, the stored balance can be a tiny fraction below the amount shown. `/pay`, `/deposit` and `/withdraw` still accept the whole amount shown. `/note`, `/eco take` and payments by other plugins through Vault can refuse it as insufficient. No money is lost, and any smaller amount works.
 
 These replies do not redefine the transaction limits above: tax collection is separate, independent Vault calls are not atomic transfers, and a JDBC commit acknowledgement failure can leave both wallets committed despite an error. Operators should check both balances and database transaction/audit records before retrying an uncertain commit; do not blindly repeat the payment or apply a manual refund.
 
-如果 `/pay` 的扣款或税后入账需要舍入，付款方会看到“无效的金额”，双方余额均保持不变。接收方入账失败时，双方钱包都会回滚。纸币兑换失败时，玩家保留纸币。两种操作在入账金额导致余额溢出时均提示“无效的金额”，无法入账时提示“操作失败”（兑换纸币时数据库报错属于结果未知，见上文已知限制），条件写入重试耗尽时提示余额正在被修改，请稍后再试。付款方余额确实不足时仍提示“余额不足”。不再执行补偿退款，也没有退款失败状态（#45、#73）。
+如果余额大到无法按 `/pay` 的金额增减，付款方会看到“无效的金额”，双方余额均保持不变；`/deposit` 和 `/withdraw` 同理。普通大小、带小数的余额不受影响。接收方入账失败时，双方钱包都会回滚。纸币兑换失败时，玩家保留纸币。两种操作在入账金额导致余额溢出时均提示“无效的金额”，无法入账时提示“操作失败”（兑换纸币时数据库报错属于结果未知，见上文已知限制），条件写入重试耗尽时提示余额正在被修改，请稍后再试。付款方余额确实不足时仍提示“余额不足”。不再执行补偿退款，也没有退款失败状态（#45、#73）。
+
+**已知限制：用光全部余额（UltiKits/UltiEconomy#120）。** 在带小数的消费之后，存储的余额可能比显示的金额少极小的尾数。`/pay`、`/deposit`、`/withdraw` 仍接受显示出来的全部金额；`/note`、`/eco take` 和其他插件通过 Vault 的扣款可能提示余额不足。钱不会丢失，金额稍小一点即可。
 
 这些提示不改变上文的事务限制：国库税款另行入账，独立的 Vault 调用不构成原子转账，JDBC 提交确认失败时双方钱包仍可能已提交。提交结果未知时，管理员应结合数据库事务或审计记录核对双方余额，再决定是否重试；不要盲目重付或人工退款。
 
