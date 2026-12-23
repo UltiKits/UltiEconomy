@@ -511,6 +511,7 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
         UltiEconomy plugin = mock(UltiEconomy.class);
         PluginLogger logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
+        when(plugin.getPluginName()).thenReturn("UltiTools-Economy");
         // Answer i18n from the real shipped catalogue of the language the case names.
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(effective);
         BeanRegistry context = mock(BeanRegistry.class);

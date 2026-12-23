@@ -122,6 +122,16 @@ The first start logs which currency it recorded for the accounts. Do not change 
 3. 在 `config/currencies.yml` 中，把账户实际一直使用的货币改回主货币，并在顶层加入 `account-currency: <该货币 ID>`。
 4. 启动服务器。该货币仍存有的钱包会并入账户，与从 2.0.0 升级时相同。不要用这些步骤换成另一种货币。
 
+## Unreadable Balance Files On JSON Storage / JSON 存储中无法读取的余额文件
+
+With `datasource.type: json`, every balance is a file in `plugins/UltiTools/data/UltiTools-Economy/`, in the folder `economy_accounts` (primary currency) or `currency_balances` (other currencies). If any of these files cannot be read when the server starts, UltiEconomy does not start and changes no file. **One damaged file therefore stops the economy for the whole server**: a player whose file is damaged would otherwise look like a new player and get the starting balance.
+
+The console lists the files. Stop the server, restore them from a backup or repair them, and start again. `/ul reload` is not enough. Move a file out of its folder only if you are sure its balance is no longer wanted; its owner then gets the starting balance at the next join. Do not keep copies ending in `.json` in these folders: when a file's name does not match the id inside it, the framework stops the module first, with its own error `ULTI-3007` naming that file. Move the copy out and start again. SQLite and MySQL are not affected. Second accounts created by earlier versions are not merged.
+
+使用 `datasource.type: json` 时，每份余额是 `plugins/UltiTools/data/UltiTools-Economy/` 下的一个文件，主货币在 `economy_accounts` 文件夹，其他货币在 `currency_balances` 文件夹。服务器启动时只要有一个文件无法读取，UltiEconomy 就不启动，也不改动任何文件。**因此一个损坏的文件会让全服经济停用**：否则文件损坏的玩家会被当成新玩家，重新得到初始金额。
+
+控制台会列出这些文件。请停服，从备份还原或修好它们，再启动；只用 `/ul reload` 不行。只有确定不要其中的余额时，才把文件移出所在文件夹，文件的主人下次进服会得到初始金额。不要在这些文件夹里存放以 `.json` 结尾的副本：文件名与文件内的 id 不一致时，框架会先报错 `ULTI-3007` 并写明该文件，模块同样不启动；把副本移走后再启动即可。SQLite 和 MySQL 不受影响。旧版本已经多建的账户不会合并。
+
 ## Upgrading From 3.x / 从 3.x 升级
 
 1. Stop the server and back up the previous plugin and module JARs, `plugins/UltiTools/`, the economy database (including any external SQL database), and player and world data. Keep the matching backups together.

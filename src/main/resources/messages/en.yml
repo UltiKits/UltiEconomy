@@ -98,6 +98,13 @@ economy.log.note_currency_removed: "<player> tried to redeem a money note worth 
 economy.log.row_gone: "The stored row no longer exists (another writer removed it after it was read)"
 economy.log.treasury_write_failed: "Transaction tax of <amount> (<currency>) could not be added to the treasury: <reason>"
 economy.log.treasury_write_unknown: "Transaction tax of <amount> (<currency>): writing the treasury ended in an error, so it is unknown whether the tax was added. Reason: <reason>"
+economy.log.unreadable_files.more: "(and <count> more)"
+economy.log.unreadable_files.refused: |-
+  UltiEconomy did not start. No balance file was changed.
+  Reason: <count> balance file(s) could not be read. If UltiEconomy started now, their owners would lose sight of their money and could get a new account with the starting balance.
+  <files>
+  To fix: stop the server, restore these files from a backup or repair them, and start again.
+  Move a file out of its folder only if you are sure the balance in it is no longer wanted.
 economy.log.wallet_merge.claim_lost: "another server took the wallet merge over while this one was running it (this server had stopped responding for too long), so this server stopped merging; start it again once the other server has started"
 economy.log.wallet_merge.claim_malformed: "the wallet-merge claim in table economy_wallet_merge_claim has no holder or no heartbeat, which UltiEconomy never writes, so it cannot be taken over safely; with no server merging, delete that row (DELETE FROM economy_wallet_merge_claim) and start again"
 economy.log.wallet_merge.claim_release_failed: "Primary-currency wallet merge: this server could not remove its wallet-merge claim (<reason>). The next server that starts on this database waits <seconds> seconds and then takes the claim over."

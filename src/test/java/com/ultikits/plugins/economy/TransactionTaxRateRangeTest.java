@@ -53,6 +53,7 @@ class TransactionTaxRateRangeTest extends com.ultikits.plugins.economy.testsuppo
         config = new EconomyConfig();
         logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
+        when(plugin.getPluginName()).thenReturn("UltiTools-Economy");
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(config);
         BeanRegistry context = mock(BeanRegistry.class);
         when(plugin.getBeanRegistry()).thenReturn(context);

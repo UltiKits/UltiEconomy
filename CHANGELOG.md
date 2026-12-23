@@ -36,6 +36,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A database error while interest re-reads a balance that changed at the same moment no longer stops that payment for the
   remaining players. That balance gets no interest this time, and the log says so.
   发放利息时，若某个余额恰好被同时修改、重新读取又遇到数据库错误，不再中断其余玩家的本次利息。该余额本次不发利息，日志会说明。
+- **JSON storage: UltiEconomy no longer starts while a balance file cannot be read.** Before, its owner could join and get a
+  second account with the starting balance. Now no file is changed and the console lists the files. Stop the server, restore
+  or repair them, and start again; the balances are back. One damaged file stops the economy for the whole server until then.
+  Second accounts created by earlier versions are not merged (UltiKits/UltiEconomy#112).
+  **JSON 存储：有余额文件无法读取时，UltiEconomy 不再启动。** 以前，文件的主人进服可能得到第二个只有初始金额的账户。现在不改动任何文件，
+  并在控制台列出这些文件。请停服，还原或修好文件后再启动，原余额都在。在此之前，一个损坏的文件会让全服经济停用。
+  旧版本已经多建的账户不会合并（UltiKits/UltiEconomy#112）。
 
 ### Notes for server owners / 服主须知
 
