@@ -57,7 +57,7 @@ class NoteCommandTest {
         player = server.addPlayer();
         player.setLocale(Locale.SIMPLIFIED_CHINESE);
         player.setOp(true);
-        messages = module.getContext().getBean(Messages.class);
+        messages = module.getBeanRegistry().getBean(Messages.class);
         assertThat(economy.setCash(player.getUniqueId(), 2000)).isTrue();
         assertThat(economy.setCash(player.getUniqueId(), 2000, "gems")).isTrue();
         while (player.nextComponentMessage() != null) {

@@ -10,7 +10,7 @@ import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.service.CurrencyManager;
 import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.plugins.economy.testsupport.InMemoryDataOperator;
-import com.ultikits.ultitools.context.SimpleContainer;
+import com.ultikits.ultitools.context.BeanRegistry;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -94,7 +94,7 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
         UltiEconomy plugin = mock(UltiEconomy.class);
         CatalogueText.bind(plugin, "en");
         PluginLogger logger = mock(PluginLogger.class);
-        var listener = ConfigRanges.watch(config, logger, plugin.getContext().getBean(Messages.class), "credits");
+        var listener = ConfigRanges.watch(config, logger, plugin.getBeanRegistry().getBean(Messages.class), "credits");
 
         config.setInitialCash(-1);
         listener.onConfigReload(config);
@@ -512,8 +512,8 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
         when(plugin.getLogger()).thenReturn(logger);
         // Answer i18n from the real shipped catalogue of the language the case names.
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(effective);
-        SimpleContainer context = mock(SimpleContainer.class);
-        when(plugin.getContext()).thenReturn(context);
+        BeanRegistry context = mock(BeanRegistry.class);
+        when(plugin.getBeanRegistry()).thenReturn(context);
         CatalogueText.bind(plugin, language);
         // Storage is empty, so the wallet merge logs nothing (UltiKits/UltiEconomy#25).
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(

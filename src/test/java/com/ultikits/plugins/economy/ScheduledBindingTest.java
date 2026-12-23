@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>An older framework does not know the binding elements and drops them silently: the bound
  * method would then run once at load instead of on its interval -- for the interest payment, one
- * immediate payment and never another. {@code api-version: 710} makes an older framework refuse the
+ * immediate payment and never another. {@code api-version: 780} makes an older framework refuse the
  * module instead ({@code COMPATIBILITY.md}, "A floor no linker enforces").
  */
 @DisplayName("Config-bound @Scheduled declarations and the api-version floor (UltiEconomy#15)")
@@ -56,12 +56,12 @@ class ScheduledBindingTest {
     }
 
     @Test
-    @DisplayName("plugin.yml declares api-version 710")
+    @DisplayName("plugin.yml declares api-version 780")
     void pluginYmlDeclaresTheBindingFloor() throws Exception {
         var pluginYml = PluginMetadataTest.shippedPluginYml();
 
         // Control: the file read is this module's own plugin.yml.
         assertThat(pluginYml.getString("main")).isEqualTo("com.ultikits.plugins.economy.UltiEconomy");
-        assertThat(pluginYml.getInt("api-version")).isEqualTo(710);
+        assertThat(pluginYml.getInt("api-version")).isEqualTo(780);
     }
 }

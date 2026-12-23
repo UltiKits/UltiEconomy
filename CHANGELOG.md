@@ -5,6 +5,28 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- **Requires UltiTools-API 7.8.0 or later** (`api-version: 780`, raised from `710`). An older framework refuses to load
+  this module, so its commands and Vault economy are unavailable until UltiTools is updated. Stop the server, back up,
+  update UltiTools, then replace this module's JAR. Existing accounts, balances and settings are kept as they are.
+  **需要 UltiTools-API 7.8.0 或更高版本**（`api-version` 由 `710` 提高到 `780`）。旧框架会拒绝加载本模块，更新 UltiTools 之前本模块的命令和
+  Vault 经济服务都不可用。请停服、备份、先更新 UltiTools，再替换本模块的 JAR。已有账户、余额和设置保持不变。
+
+### Notes for server owners / 服主须知
+
+- **SQLite:** since UltiTools 7.8.0 the default is `sqlite.synchronous: NORMAL`. Balance changes survive a server process
+  crash, but a power loss or operating system crash can lose the last few. To sync every change as before, set
+  `sqlite.synchronous: FULL` in `plugins/UltiTools/config.yml` and restart.
+  **SQLite：** UltiTools 7.8.0 起默认为 `sqlite.synchronous: NORMAL`。服务器进程崩溃不会丢失余额变动，但断电或操作系统崩溃可能丢失最后几次。
+  若要像以前一样每次变动都落盘，请在 `plugins/UltiTools/config.yml` 中设 `sqlite.synchronous: FULL` 并重启。
+- **MySQL:** since UltiTools 7.8.0 a database read that stays silent for 30 seconds is cut off (`mysql.socketTimeout`). MySQL may
+  still finish the write, so check the balance before repeating a payment that ended in an error.
+  **MySQL：** UltiTools 7.8.0 起，数据库 30 秒没有响应就会中断读取（`mysql.socketTimeout`）。MySQL 仍可能完成那次写入，
+  因此付款报错后请先核对余额，再决定是否重试。
+
 ## [4.0.0] - 2026-12-07
 
 - Requires Paper 26.3, Java 25 and UltiTools-API 7.1.0 or later (`api-version: 710`). Vault remains required (tested with 1.7.3). Optional PlaceholderAPI integration requires 2.12.3 or later.

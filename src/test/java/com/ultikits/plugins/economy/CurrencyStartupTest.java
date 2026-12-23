@@ -36,7 +36,7 @@ class CurrencyStartupTest extends LiveEconomy {
         module.setResourceFolderPath(folder.toString());
         SimpleContainer container = new SimpleContainer();
         try {
-            container.registerBean(EconomyServiceImpl.class, module, live.getContext().getBean(Messages.class));
+            container.registerBean(EconomyServiceImpl.class, module, live.getBeanRegistry().getBean(Messages.class));
             assertThat(container.getBean(EconomyServiceImpl.class)).isNotNull();
             return module;
         } finally {

@@ -48,7 +48,7 @@ class EcoAdminCommandTest {
         target = server.addPlayer();
         sender.setOp(true);
         sender.setLocale(Locale.SIMPLIFIED_CHINESE);
-        messages = module.getContext().getBean(Messages.class);
+        messages = module.getBeanRegistry().getBean(Messages.class);
         assertThat(economy.setCash(target.getUniqueId(), 1000)).isTrue();
         assertThat(economy.setBank(target.getUniqueId(), 5000)).isTrue();
         assertThat(economy.setCash(target.getUniqueId(), 250, "gems")).isTrue();

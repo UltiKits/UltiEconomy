@@ -140,7 +140,7 @@ public class UltiEconomy extends UltiToolsPlugin {
         if (!merged) {
             return false;
         }
-        EconomyService economyService = getContext().getBean(EconomyService.class);
+        EconomyService economyService = getBeanRegistry().getBean(EconomyService.class);
         EconomyConfig config = getConfig(EconomyConfig.class);
         // An interest rate, interest cap or transaction tax rate outside what the module can use falls back
         // to its default, now and after every reload (UltiKits/UltiEconomy#29); warned before the start-up
@@ -165,7 +165,7 @@ public class UltiEconomy extends UltiToolsPlugin {
         }
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            LeaderboardService leaderboardService = getContext().getBean(LeaderboardService.class);
+            LeaderboardService leaderboardService = getBeanRegistry().getBean(LeaderboardService.class);
             EconomyPlaceholderExpansion expansion = new EconomyPlaceholderExpansion(economyService,
                     leaderboardService, getCurrencyManager());
             expansion.register();

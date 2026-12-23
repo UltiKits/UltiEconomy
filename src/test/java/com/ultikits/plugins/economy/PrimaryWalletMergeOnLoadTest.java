@@ -10,7 +10,7 @@ import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.plugins.economy.service.PrimaryWalletMerge;
 import com.ultikits.plugins.economy.testsupport.InMemoryDataOperator;
 import com.ultikits.plugins.economy.testsupport.SteppedOperator;
-import com.ultikits.ultitools.context.SimpleContainer;
+import com.ultikits.ultitools.context.BeanRegistry;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import net.milkbowl.vault.economy.Economy;
@@ -65,8 +65,8 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
         EconomyConfig config = new EconomyConfig();
         when(plugin.getLogger()).thenReturn(logger);
         when(plugin.getConfig(EconomyConfig.class)).thenReturn(config);
-        SimpleContainer context = mock(SimpleContainer.class);
-        when(plugin.getContext()).thenReturn(context);
+        BeanRegistry context = mock(BeanRegistry.class);
+        when(plugin.getBeanRegistry()).thenReturn(context);
         CatalogueText.bind(plugin, "en");
         when(context.getBean(EconomyService.class)).thenReturn(mock(EconomyService.class));
         when(plugin.getCurrencyManager()).thenReturn(new CurrencyManager(YamlConfiguration.loadConfiguration(

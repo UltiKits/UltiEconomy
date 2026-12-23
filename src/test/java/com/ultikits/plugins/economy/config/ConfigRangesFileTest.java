@@ -45,7 +45,7 @@ class ConfigRangesFileTest extends com.ultikits.plugins.economy.testsupport.Live
         CatalogueText.bind(plugin, "en");
 
         ConfigRanges.enforce(config, mock(PluginLogger.class),
-                plugin.getContext().getBean(com.ultikits.ultitools.text.Messages.class));
+                plugin.getBeanRegistry().getBean(com.ultikits.ultitools.text.Messages.class));
         config.save();
 
         YamlConfiguration onDisk = YamlConfiguration.loadConfiguration(file);

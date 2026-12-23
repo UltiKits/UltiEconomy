@@ -52,7 +52,7 @@ class PrimaryCurrencyNamingTest {
         while (player.nextComponentMessage() != null) {
         }
         assertThat(server.dispatchCommand(player, "eco treasury")).isTrue();
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var assertion = new MessageAssertions(messages);
         assertion.assertMessage(player, messages.key("economy.treasury.balance"),
                 Arg.component("currency", Component.text("Gold")), Arg.component("amount", Component.text("G$0.00")));
@@ -107,7 +107,7 @@ class PrimaryCurrencyNamingTest {
             @Override public void close() { }
         });
         StartupWarnings.logPrimaryCurrencyConflicts(config, new CurrencyManager(yaml), new PluginLogger("UltiEconomy", logger),
-                module.getContext().getBean(Messages.class));
+                module.getBeanRegistry().getBean(Messages.class));
         return warnings;
     }
 }

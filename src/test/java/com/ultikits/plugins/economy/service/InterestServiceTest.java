@@ -437,7 +437,7 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
             var scheduler = mock(Scheduler.class);
             var worker = mock(TaskContext.class);
             var global = mock(TaskContext.class);
-            when(plugin.getContext().getBean(Scheduler.class)).thenReturn(scheduler);
+            when(plugin.getBeanRegistry().getBean(Scheduler.class)).thenReturn(scheduler);
             when(scheduler.async()).thenReturn(worker);
             when(scheduler.global()).thenReturn(global);
             var recipient = mock(org.bukkit.entity.Player.class);
@@ -739,14 +739,14 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
     }
 
     private void interestMessage(PlayerMock player, String amount) {
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.interest.received"),
                 Arg.component("amount", Component.text(amount)));
         assertThat(player.nextComponentMessage()).isNull();
     }
 
     private void silverInterestMessage(PlayerMock player, String amount) {
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.interest.received_currency"),
                 Arg.component("currency", Component.text("Silver")), Arg.component("amount", Component.text(amount)));
         assertThat(player.nextComponentMessage()).isNull();

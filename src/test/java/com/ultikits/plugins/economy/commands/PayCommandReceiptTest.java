@@ -90,7 +90,7 @@ class PayCommandReceiptTest {
     }
 
     private void assertTransferMessages(String amount) {
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var assertion = new MessageAssertions(messages);
         var renderedAmount = Arg.component("amount", Component.text(amount));
         assertion.assertMessage(alice, messages.key("economy.pay.sent"), renderedAmount, Arg.string("player", bob.getName()));

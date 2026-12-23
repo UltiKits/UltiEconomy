@@ -60,7 +60,7 @@ class BusyReplyTest {
         alex = server.addPlayer();
         steve.setOp(true);
         steve.setLocale(Locale.US);
-        messages = module.getContext().getBean(Messages.class);
+        messages = module.getBeanRegistry().getBean(Messages.class);
         assertThat(world.service.setCash(steve.getUniqueId(), 1000)).isTrue();
         assertThat(world.service.setBank(steve.getUniqueId(), 1000)).isTrue();
         assertThat(world.service.setCash(alex.getUniqueId(), 0)).isTrue();
