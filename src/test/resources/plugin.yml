@@ -2,6 +2,6 @@ name: EconomyVaultPresenceFixture
 version: 1.0.0
 main: fixture.economy.vault.VaultPresenceFixture
 base-package: fixture.economy.vault
-api-version: 710
+api-version: 780
 identify-string: economyvaultpresencefixture
 authors: [UltiKits]

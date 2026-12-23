@@ -126,7 +126,7 @@ class TransferFailureReplyTest {
         assertThat(named ? service.getCash(sender, "gems") : service.getCash(sender)).isEqualTo(success ? 900 : 1000);
         assertThat(named ? service.getCash(target, "gems") : service.getCash(target)).isEqualTo(success ? 100 : 0);
         assertThat(senderWrites[0]).isEqualTo(inexact || "insufficient".equals(outcome) ? 0 : 1);
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var reply = new MessageAssertions(messages);
         if (success) {
             var rendered = Arg.component("amount", Component.text(formatted));

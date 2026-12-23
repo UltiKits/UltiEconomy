@@ -60,13 +60,13 @@ class LeaderboardServiceTest {
     @Test
     void scheduledRefreshDefersScansAndSkipsOverlap() throws Exception {
         var plugin = mock(UltiEconomy.class);
-        when(plugin.getContext()).thenReturn(mock(com.ultikits.ultitools.context.SimpleContainer.class));
+        when(plugin.getBeanRegistry()).thenReturn(mock(com.ultikits.ultitools.context.BeanRegistry.class));
         var worker = mock(TaskContext.class);
         when(plugin.getDataOperator(PlayerAccountEntity.class)).thenReturn(dataOperator);
         when(plugin.getDataOperator(CurrencyBalanceEntity.class)).thenReturn(currencyDataOperator);
         when(plugin.getCurrencyManager()).thenReturn(currencyManager);
         var scheduler = mock(Scheduler.class);
-        when(plugin.getContext().getBean(Scheduler.class)).thenReturn(scheduler);
+        when(plugin.getBeanRegistry().getBean(Scheduler.class)).thenReturn(scheduler);
         when(scheduler.async()).thenReturn(worker);
         var board = new LeaderboardService(plugin);
         var trigger = Arrays.stream(LeaderboardService.class.getMethods())

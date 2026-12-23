@@ -88,7 +88,7 @@ class EconomyLanguageTest {
         assertThat(read(alice)).containsExactly(ChatColor.RED + "You cannot pay yourself");
 
         dispatch(server, alice, "pay AliceSelf 10");
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(alice, messages.key("economy.pay.self"));
         assertThat(read(alice)).isEmpty();
     }

@@ -41,7 +41,7 @@ class PayCommandTest {
 
     @BeforeEach
     void setUp(ServerMock server) {
-        messages = module.getContext().getBean(Messages.class);
+        messages = module.getBeanRegistry().getBean(Messages.class);
         sender = server.addPlayer();
         target = server.addPlayer();
         sender.setLocale(Locale.SIMPLIFIED_CHINESE);

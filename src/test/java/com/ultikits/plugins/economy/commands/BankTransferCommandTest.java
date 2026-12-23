@@ -200,7 +200,7 @@ class BankTransferCommandTest {
     }
 
     private void help(String action) {
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.help.header." + action));
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.help.usage"),
                 Arg.string("command", "/" + action + " <amount>"),
@@ -219,7 +219,7 @@ class BankTransferCommandTest {
     }
 
     private void message(String key, Arg... arguments) {
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key(key), arguments);
         assertThat(player.nextComponentMessage()).isNull();
     }

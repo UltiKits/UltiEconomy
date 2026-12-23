@@ -58,7 +58,7 @@ class NoteIntegrationTest {
         assertThat(data.get(key("value"), PersistentDataType.DOUBLE)).isEqualTo(12.5);
         assertThat(data.get(key("creator"), PersistentDataType.STRING)).isEqualTo(uuid.toString());
         assertThat(data.get(key("created_at"), PersistentDataType.LONG)).isPositive();
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.note.created"),
                 Arg.component("amount", Component.text("$12.50")));
     }
@@ -86,7 +86,7 @@ class NoteIntegrationTest {
         assertThat(player.getInventory().getItemInMainHand().getType()).isEqualTo(Material.AIR);
         server.getPluginManager().callEvent(duplicate);
         assertThat(economy.getCash(uuid)).isEqualTo(112.5);
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.note.redeemed"),
                 Arg.component("amount", Component.text("$12.50")));
         assertThat(player.nextComponentMessage()).isNull();

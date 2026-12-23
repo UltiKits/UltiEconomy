@@ -16,8 +16,8 @@ public final class EconomyText {
     }
 
     public static Messages messagesFor(UltiToolsPlugin module) {
-        var context = module.getContext();
-        var messages = context == null ? null : context.getBean(Messages.class);
+        var beans = module.getBeanRegistry();
+        var messages = beans == null ? null : beans.getBean(Messages.class);
         if (messages == null) {
             throw new IllegalStateException("Messages not available for module " + module.getPluginName());
         }

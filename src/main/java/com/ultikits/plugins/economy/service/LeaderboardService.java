@@ -42,7 +42,7 @@ public class LeaderboardService {
     @Scheduled(config = EconomyConfig.class, periodKey = "leaderboard.update-interval")
     public void scheduleRefresh() {
         var currencies = currencies();
-        refreshes.submit(plugin.getContext().getBean(Scheduler.class).async(), () -> rebuild(currencies));
+        refreshes.submit(plugin.getBeanRegistry().getBean(Scheduler.class).async(), () -> rebuild(currencies));
     }
 
     /** Direct callers still receive a completed refresh before this returns. */

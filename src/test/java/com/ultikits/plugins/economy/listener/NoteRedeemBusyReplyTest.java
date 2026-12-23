@@ -87,7 +87,7 @@ class NoteRedeemBusyReplyTest {
 
         assertThat(event.isCancelled()).isTrue();
         assertThat(player.getInventory().getItemInMainHand()).isEqualTo(original);
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var key = messages.key(messageKey);
         assertThat(messages.render(key, player).compact()).isEqualTo(Component.text(expected, NamedTextColor.RED));
         new MessageAssertions(messages).assertMessage(player, key);

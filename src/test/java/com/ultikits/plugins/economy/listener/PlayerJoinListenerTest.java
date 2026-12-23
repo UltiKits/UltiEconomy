@@ -65,7 +65,7 @@ class PlayerJoinListenerTest {
         yaml.set("currencies.gems.initial-cash", Double.NaN);
         yaml.set("currencies.tokens.initial-cash", 5.0);
         var currencies = new CurrencyManager(yaml);
-        StartupWarnings.logRefusedInitialCash(currencies, world.logger, world.plugin.getContext().getBean(Messages.class));
+        StartupWarnings.logRefusedInitialCash(currencies, world.logger, world.plugin.getBeanRegistry().getBean(Messages.class));
         var service = EconomyFixtures.economy(world.plugin, world.accounts, world.config, world.balances, currencies);
         var listener = EconomyFixtures.join(service, currencies);
 
@@ -82,7 +82,7 @@ class PlayerJoinListenerTest {
         var player = server.addPlayer();
         var world = EconomyTestWorld.relational();
         world.config.setInitialCash(-1);
-        ConfigRanges.watch(world.config, world.logger, world.plugin.getContext().getBean(Messages.class), "coins");
+        ConfigRanges.watch(world.config, world.logger, world.plugin.getBeanRegistry().getBean(Messages.class), "coins");
         var listener = EconomyFixtures.join(world.service, world.currencies);
 
         listener.onPlayerJoin(new PlayerJoinEvent(player, Component.empty()));
@@ -97,7 +97,7 @@ class PlayerJoinListenerTest {
         var player = server.addPlayer();
         var world = EconomyTestWorld.relational();
         world.config.setInitialCash(Double.POSITIVE_INFINITY);
-        ConfigRanges.watch(world.config, world.logger, world.plugin.getContext().getBean(Messages.class), "coins");
+        ConfigRanges.watch(world.config, world.logger, world.plugin.getBeanRegistry().getBean(Messages.class), "coins");
         var vault = new VaultEconomyProvider(world.service, world.config, world.plugin);
 
         assertThat(vault.createPlayerAccount(player)).isTrue();

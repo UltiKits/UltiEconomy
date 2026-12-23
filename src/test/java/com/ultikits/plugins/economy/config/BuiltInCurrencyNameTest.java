@@ -50,7 +50,7 @@ class BuiltInCurrencyNameTest {
         assertThat(YamlConfiguration.loadConfiguration(config).getString("currency-name"))
                 .isEqualTo(configuredName);
 
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         for (var locale : new Locale[]{Locale.US, Locale.SIMPLIFIED_CHINESE}) {
             var player = server.addPlayer();
             player.setOp(true);
@@ -74,7 +74,7 @@ class BuiltInCurrencyNameTest {
         assertThat(server.dispatchCommand(server.getConsoleSender(), "ul reload UltiTools-Economy")).isTrue();
         assertThat(YamlConfiguration.loadConfiguration(config).getString("currency-name")).isEqualTo(expected);
         assertThat(server.dispatchCommand(player, "eco treasury")).isTrue();
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var name = Component.text("Op <red>{literal}", NamedTextColor.GREEN);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.treasury.balance"),
                 Arg.component("currency", name), Arg.component("amount", Component.text("$0.00")));
@@ -111,7 +111,7 @@ class BuiltInCurrencyNameTest {
 
     @Test
     void constructingAVaultProviderWithoutModuleMessagesFailsImmediately() {
-        var economy = module.getContext().getBean(EconomyService.class);
+        var economy = module.getBeanRegistry().getBean(EconomyService.class);
         var unregistered = new UltiEconomy();
         assertThatThrownBy(() -> new VaultEconomyProvider(economy, new EconomyConfig(), unregistered))
                 .isInstanceOf(IllegalStateException.class)
