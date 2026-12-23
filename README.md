@@ -25,19 +25,27 @@ UltiTools-API 的完整 Vault 经济提供者模块。支持双钱包（现金 +
 
 `/pay` and `EconomyService` transfers commit both wallets together on the framework's SQLite, MySQL and JSON backends. An interrupted transaction leaves neither wallet changed; a committed transfer survives a restart or a server process crash. After a power loss or an operating system crash, SQLite can lose the last few committed balance changes under the framework's default `sqlite.synchronous: NORMAL`; a transfer is still kept or lost as a whole. Set `sqlite.synchronous: FULL` in `plugins/UltiTools/config.yml` and restart to sync every commit. The JSON backend's framework warning about a filesystem that cannot force its journal directory still applies to power loss. Transaction tax is deposited into the treasury separately after the wallet transaction, so a treasury failure can still leave that tax uncollected. Separate Vault withdrawal and deposit calls made by another plugin are not one module transfer and are not made atomic by this change.
 
-If the database connection fails during commit, both wallets may already have changed even though the caller sees an error. Check both balances before retrying; the module does not retry or refund an unknown commit outcome. On MySQL the same applies to any balance change that reaches the framework's `mysql.socketTimeout` (30 seconds by default): the database may still finish the write after the command reports an error. If a transfer that ended in such an error did go through, its transaction tax was taken from the amount received but is not added to the treasury, and no log line mentions the tax. If creating or redeeming a money note ends in an error, check the balance before using that note or trying again.
+If the database connection fails during commit, both wallets may already have changed even though the caller sees an error. Check both balances before retrying; the module does not retry or refund an unknown commit outcome. On MySQL the same applies to any balance change that reaches the framework's `mysql.socketTimeout` (30 seconds by default): the database may still finish the write after the command reports an error. If a transfer that ended in such an error did go through, its transaction tax was taken from the amount received but is not added to the treasury, and no log line mentions the tax.
+
+**Known limit: money notes after a database error (UltiKits/UltiEconomy#109).** If the database reports an error while `/note` takes the cash or a redemption adds it, for example after a lost connection or a MySQL read timeout, the module cannot tell whether the change was stored, and it does not check or correct this by itself. When creating, the player gets no note, but the cash may have been taken. When redeeming, the player keeps the note, but its value may already have been added, so the same note could be paid out again. The player is told that the result is unknown, and the console logs one ERROR line with the player's name and UUID, whether a note was being created or redeemed, the amount, the currency and the reason. Refusals that changed nothing, such as an insufficient balance or a busy balance, keep their own messages.
+
+To settle one: ask the player not to use notes until you are done, wait until the database answers normally again (MySQL may finish the write late), and read the balance with `/eco check <player> [currency]`. The module does not record the balance from before the attempt, so compare with a backup, the database's own transaction or audit records, or the player's other recent payments. Creating: if the cash was taken, credit that amount; if not, nothing is owed. Redeeming: if the value was added, take that one note away; if not, the player can redeem it again. If you cannot tell, change nothing yet.
 
 `/pay` 和 `EconomyService` 转账在框架的 SQLite、MySQL、JSON 后端上将两个钱包共同提交；事务中断时两个钱包都不变，已提交的转账在重启或服务器进程崩溃后保留。断电或操作系统崩溃时，SQLite 在框架默认的 `sqlite.synchronous: NORMAL` 下可能丢失最后几次已提交的余额变动，但一笔转账仍然要么整笔保留、要么整笔丢失；在 `plugins/UltiTools/config.yml` 中设 `sqlite.synchronous: FULL` 并重启，可让每次提交都落盘。若文件系统无法强制落盘日志目录，JSON 后端关于断电风险的框架警告仍然适用。转账税在钱包事务之后单独存入国库，国库失败仍可能导致该笔税未入库。其他插件分别发起的 Vault 扣款与入账不是一次模块转账，本改动不保证这两个独立调用的原子性。
 
-数据库连接在提交时失败，可能出现双方余额已改变、调用方却收到错误的情况。重试前请先核对双方余额；模块不会对提交结果未知的事务自动重试或退款。MySQL 上任何达到框架 `mysql.socketTimeout`（默认 30 秒）的余额变动同理：命令报错后，数据库仍可能完成这次写入。如果这样报错的转账其实已生效，转账税已从到账金额中扣除，但不会存入国库，日志也不会提到这笔税。开出或兑换纸币报错后，请先核对余额，再使用这张纸币或重试。
+数据库连接在提交时失败，可能出现双方余额已改变、调用方却收到错误的情况。重试前请先核对双方余额；模块不会对提交结果未知的事务自动重试或退款。MySQL 上任何达到框架 `mysql.socketTimeout`（默认 30 秒）的余额变动同理：命令报错后，数据库仍可能完成这次写入。如果这样报错的转账其实已生效，转账税已从到账金额中扣除，但不会存入国库，日志也不会提到这笔税。
+
+**已知限制：数据库报错后的纸币（UltiKits/UltiEconomy#109）。** `/note` 扣款或兑换入账时，如果数据库报错（例如连接中断或 MySQL 读取超时），模块无法判断这次改动是否已存入，也不会自动核对或更正。开票时，玩家拿不到纸币，但现金可能已扣。兑换时，纸币留在玩家手中，但面值可能已入账，同一张纸币因此可能被再次兑付。玩家会收到“结果无法确认”的提示，控制台记录一行 ERROR，写明玩家名和 UUID、开票还是兑换、金额、货币和原因。余额不足、余额正被修改等确定没有改动的失败，提示不变。
+
+核对方法：请玩家在处理完之前不要使用纸币；等数据库恢复正常（MySQL 可能稍后才完成写入），再用 `/eco check <玩家> [货币]` 查看余额。模块不记录操作前的余额，请对照备份、数据库自身的事务或审计记录，或玩家最近的其他收支。开票：已扣款就补回该金额，没扣款则无需补偿。兑换：已入账就收回这一张纸币，没入账则玩家可以重新兑换。无法判断时，先不要改动。
 
 ## Transfer and redemption failure feedback / 转账与兑换失败提示
 
-If a `/pay` debit or after-tax credit would round, the sender sees `Invalid amount` and neither wallet changes. A failed receiver credit rolls back both wallets. If note redemption fails, the player keeps the note. Both paths report `Invalid amount` when the credit would overflow, `Operation failed` for a storage failure, and a busy message when conditional-write retries run out. An unaffordable debit still reports `Insufficient balance`. There is no compensating refund or refund-failed state (#45, #73).
+If a `/pay` debit or after-tax credit would round, the sender sees `Invalid amount` and neither wallet changes. A failed receiver credit rolls back both wallets. If note redemption fails, the player keeps the note. Both paths report `Invalid amount` when the credit would overflow, `Operation failed` when the credit could not be made (a note whose credit ends in a database error has an unknown result, see the known limit above), and a busy message when conditional-write retries run out. An unaffordable debit still reports `Insufficient balance`. There is no compensating refund or refund-failed state (#45, #73).
 
 These replies do not redefine the transaction limits above: tax collection is separate, independent Vault calls are not atomic transfers, and a JDBC commit acknowledgement failure can leave both wallets committed despite an error. Operators should check both balances and database transaction/audit records before retrying an uncertain commit; do not blindly repeat the payment or apply a manual refund.
 
-如果 `/pay` 的扣款或税后入账需要舍入，付款方会看到“无效的金额”，双方余额均保持不变。接收方入账失败时，双方钱包都会回滚。纸币兑换失败时，玩家保留纸币。两种操作在入账金额导致余额溢出时均提示“无效的金额”，存储失败时提示“操作失败”，条件写入重试耗尽时提示余额正在被修改，请稍后再试。付款方余额确实不足时仍提示“余额不足”。不再执行补偿退款，也没有退款失败状态（#45、#73）。
+如果 `/pay` 的扣款或税后入账需要舍入，付款方会看到“无效的金额”，双方余额均保持不变。接收方入账失败时，双方钱包都会回滚。纸币兑换失败时，玩家保留纸币。两种操作在入账金额导致余额溢出时均提示“无效的金额”，无法入账时提示“操作失败”（兑换纸币时数据库报错属于结果未知，见上文已知限制），条件写入重试耗尽时提示余额正在被修改，请稍后再试。付款方余额确实不足时仍提示“余额不足”。不再执行补偿退款，也没有退款失败状态（#45、#73）。
 
 这些提示不改变上文的事务限制：国库税款另行入账，独立的 Vault 调用不构成原子转账，JDBC 提交确认失败时双方钱包仍可能已提交。提交结果未知时，管理员应结合数据库事务或审计记录核对双方余额，再决定是否重试；不要盲目重付或人工退款。
 
@@ -159,6 +167,16 @@ The first start logs which currency it recorded for the accounts. Do not change 
 2. 删除记录：`DELETE FROM economy_account_currency;`（SQLite 文件为 `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`）。JSON 存储则删除 `economy_account_currency` 文件夹中的 `account-currency.json`。
 3. 在 `config/currencies.yml` 中，把账户实际一直使用的货币改回主货币，并在顶层加入 `account-currency: <该货币 ID>`。
 4. 启动服务器。该货币仍存有的钱包会并入账户，与从 2.0.0 升级时相同。不要用这些步骤换成另一种货币。
+
+## Unreadable Balance Files On JSON Storage / JSON 存储中无法读取的余额文件
+
+With `datasource.type: json`, every balance is a file in `plugins/UltiTools/data/UltiTools-Economy/`, in the folder `economy_accounts` (primary currency) or `currency_balances` (other currencies). If any of these files cannot be read when the server starts, UltiEconomy does not start and changes no file. **One damaged file therefore stops the economy for the whole server**: a player whose file is damaged would otherwise look like a new player and get the starting balance.
+
+The console lists the files. Stop the server, restore them from a backup or repair them, and start again. `/ul reload` is not enough. Move a file out of its folder only if you are sure its balance is no longer wanted; its owner then gets the starting balance at the next join. Do not keep copies ending in `.json` in these folders: when a file's name does not match the id inside it, the framework stops the module first, with its own error `ULTI-3007` naming that file. Move the copy out and start again. SQLite and MySQL are not affected. Second accounts created by earlier versions are not merged.
+
+使用 `datasource.type: json` 时，每份余额是 `plugins/UltiTools/data/UltiTools-Economy/` 下的一个文件，主货币在 `economy_accounts` 文件夹，其他货币在 `currency_balances` 文件夹。服务器启动时只要有一个文件无法读取，UltiEconomy 就不启动，也不改动任何文件。**因此一个损坏的文件会让全服经济停用**：否则文件损坏的玩家会被当成新玩家，重新得到初始金额。
+
+控制台会列出这些文件。请停服，从备份还原或修好它们，再启动；只用 `/ul reload` 不行。只有确定不要其中的余额时，才把文件移出所在文件夹，文件的主人下次进服会得到初始金额。不要在这些文件夹里存放以 `.json` 结尾的副本：文件名与文件内的 id 不一致时，框架会先报错 `ULTI-3007` 并写明该文件，模块同样不启动；把副本移走后再启动即可。SQLite 和 MySQL 不受影响。旧版本已经多建的账户不会合并。
 
 ## Upgrading From 3.x / 从 3.x 升级
 

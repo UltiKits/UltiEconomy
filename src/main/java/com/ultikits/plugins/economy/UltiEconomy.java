@@ -16,6 +16,7 @@ import com.ultikits.plugins.economy.service.EconomyService;
 import com.ultikits.plugins.economy.service.LeaderboardService;
 import com.ultikits.plugins.economy.service.MergeClaim;
 import com.ultikits.plugins.economy.service.PrimaryWalletMerge;
+import com.ultikits.plugins.economy.service.UnreadableBalanceFiles;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.plugins.economy.vault.VaultEconomyProvider;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -127,6 +128,12 @@ public class UltiEconomy extends UltiToolsPlugin {
 
     @Override
     public boolean registerSelf() {
+        // UltiKits/UltiEconomy#112: the player of an unreadable balance file looks like one without an account.
+        // Checked before the steps below, which write accounts, wallets and the currency record.
+        if (new UnreadableBalanceFiles(this, messages).found(
+                getDataOperator(PlayerAccountEntity.class), getDataOperator(CurrencyBalanceEntity.class))) {
+            return false;
+        }
         // UltiKits/UltiEconomy#72: accounts hold the currency that was primary when they were written. After
         // a change of primary currency the merge below would add one currency to another, so check first.
         if (!new AccountCurrency(this,
