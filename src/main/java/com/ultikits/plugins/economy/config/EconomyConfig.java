@@ -5,6 +5,9 @@ import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
 import lombok.Getter;
 import lombok.Setter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Getter
@@ -100,8 +103,34 @@ public class EconomyConfig extends AbstractConfigEntity {
     private String transactionTaxExemptPermission = "ultieconomy.tax.exempt";
 
     // tax.wealth-tax.enabled, .interval and .exempt-permission were deleted in 6.3.0: nothing ever
-    // collected a wealth tax (UltiKits/UltiEconomy#27; the feature request is UltiKits/UltiEconomy#38).
-    // A file that still holds them is told so by RemovedConfigKeys.
+    // collected them (UltiKits/UltiEconomy#27). The tax of UltiKits/UltiEconomy#38 has its own section:
+    // files written by 2.0.0 may still hold the old keys, whose interval was an hour.
+
+    @ConfigEntry(path = "wealth-tax.enabled", comment = "{economy.config.comment.wealth_tax.enabled}")
+    private boolean wealthTaxEnabled = false;
+
+    @ConfigEntry(path = "wealth-tax.interval", comment = "{economy.config.comment.wealth_tax.interval}")
+    private int wealthTaxInterval = 86400;
+
+    @ConfigEntry(path = "wealth-tax.inactive-days", comment = "{economy.config.comment.wealth_tax.inactive_days}")
+    private int wealthTaxInactiveDays = 7;
+
+    @ConfigEntry(path = "wealth-tax.exempt-permission", comment = "{economy.config.comment.wealth_tax.exempt_permission}")
+    private String wealthTaxExemptPermission = "ultieconomy.wealthtax.exempt";
+
+    /**
+     * Kept as written: a typed list would drop an entry the framework cannot read, or fall back to
+     * these defaults, and tax players by rates the operator did not choose. {@link WealthTaxTerms} reads it.
+     */
+    @ConfigEntry(path = "wealth-tax.brackets", comment = "{economy.config.comment.wealth_tax.brackets}")
+    private Object wealthTaxBrackets = List.of(bracket(10000, 0.01), bracket(100000, 0.02));
+
+    private static Map<String, Object> bracket(int above, double rate) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("above", above);
+        entry.put("rate", rate);
+        return entry;
+    }
 
     // The ranged values (UltiKits/UltiEconomy#29, maintainer decision 2026-09-27). The field keeps
     // what the file holds; the getter answers the declared default while the value is outside its range.
