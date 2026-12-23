@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 @UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
         @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class,
@@ -134,6 +135,21 @@ class BankTransferCommandTest {
         send(server, action + " 101" + (currency.equals("coins") ? "" : " gems"));
         balances(currency, cash, bank);
         message("economy.error.invalid_amount");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"deposit, coins, $500.07, 456.67, 1343.4", "deposit, gems, G500.07, 456.67, 1343.4",
+            "withdraw, coins, $500.07, 1456.81, 343.26", "withdraw, gems, G500.07, 1456.81, 343.26"})
+    void balancesWithABinaryTailCanStillBeMoved(String action, String currency, String amount,
+                                                double cash, double bank, ServerMock server) {
+        module.getConfig(EconomyConfig.class).setMaxBankBalance(10000);
+        assertThat(economy.setCash(wallet, 956.7399999999998, currency)).isTrue();
+        assertThat(economy.setBank(wallet, 843.3300000000002, currency)).isTrue();
+        send(server, action + " 500.07" + (currency.equals("coins") ? "" : " gems"));
+        message("economy." + action + ".success", Arg.component("amount", Component.text(amount)));
+        var unseen = within(1e-9);
+        assertThat(economy.getCash(wallet, currency)).isCloseTo(cash, unseen);
+        assertThat(economy.getBank(wallet, currency)).isCloseTo(bank, unseen);
     }
 
     @Test

@@ -112,9 +112,12 @@ entry. Every key is now an ASCII key present in both catalogues, so the lines fo
 ## Deposit
 
 For deposits and withdrawals in both primary and named currencies, cash and bank
-balances must each change by exactly the parsed amount received by the service.
-If either resulting balance would round or overflow in storage, the player sees
-`Invalid amount` in English and both balances stay unchanged (#102).
+balances must each change by the parsed amount received by the service. The stored balance is
+the `double` nearest to the exact decimal result, so a balance such as `956.7399999999998`, left
+by ordinary fractional income, can be moved like any other (#119). If either balance would end up more
+than 1% of the amount, or more than 0.0001, away from the exact result, or would overflow, the
+player sees `Invalid amount` in English and both balances stay unchanged (#102). In practice that
+is a balance too large to hold the change, or an amount too small for the balance.
 
 `DepositCommand` — class-level `@CmdExecutor(permission = "ultieconomy.deposit", alias =
 {"deposit", "ck"})`. Gated at the method body by `EconomyConfig#isBankEnabled` for the
@@ -141,13 +144,14 @@ primary-currency mapping only, the same asymmetry as Deposit above.
 
 ## Pay
 
-For both primary and named currencies, the full debit and the after-tax credit must each
-be exact in the decimal values stored as doubles. If either would round, the sender sees
-`Invalid amount` and neither wallet changes (#93).
+For both primary and named currencies, the full debit and the after-tax credit must each reach
+the stored balance under the same rule as a deposit (see Deposit above). If either would not, the
+sender sees `Invalid amount` and neither wallet changes (#93). The tax is rounded to the nearest
+`double`, and the receiver is credited the amount less that same number.
 
 `PayCommand` — class-level `@CmdExecutor(permission = "ultieconomy.pay", alias = {"pay"})`.
 Refuses a zero/negative amount, an offline target, and self-payment; the transfer itself is
-atomic across sender-deduct and receiver-credit on the framework's shipped storage backends (see `EconomyServiceImpl#inTransaction` and `ultieconomy.persistence.atomic-transfers`). A failed receiver credit rolls back both wallets. Rounding or overflow reports `Invalid amount`, a storage failure reports `Operation failed`, and exhausting conditional-write retries gives the busy reply. A genuinely unaffordable debit still reports `Insufficient balance` (#45). No compensating refund is issued. Transaction tax is a separate post-wallet write; third-party plugins' separate Vault calls are not one transfer. Unknown commit outcomes retain the documented transaction limits below.
+atomic across sender-deduct and receiver-credit on the framework's shipped storage backends (see `EconomyServiceImpl#inTransaction` and `ultieconomy.persistence.atomic-transfers`). A failed receiver credit rolls back both wallets. A change a balance cannot hold, or overflow, reports `Invalid amount`, a storage failure reports `Operation failed`, and exhausting conditional-write retries gives the busy reply. A genuinely unaffordable debit still reports `Insufficient balance` (#45). No compensating refund is issued. Transaction tax is a separate post-wallet write; third-party plugins' separate Vault calls are not one transfer. Unknown commit outcomes retain the documented transaction limits below.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
