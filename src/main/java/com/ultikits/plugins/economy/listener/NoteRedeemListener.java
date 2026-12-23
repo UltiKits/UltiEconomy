@@ -58,10 +58,16 @@ public class NoteRedeemListener implements Listener {
         }
 
         boolean success;
-        if (currencyId.equals(economyService.getPrimaryCurrencyId())) {
-            success = economyService.addCash(player.getUniqueId(), value);
-        } else {
-            success = economyService.addCash(player.getUniqueId(), value, currencyId);
+        try {
+            if (currencyId.equals(economyService.getPrimaryCurrencyId())) {
+                success = economyService.addCash(player.getUniqueId(), value);
+            } else {
+                success = economyService.addCash(player.getUniqueId(), value, currencyId);
+            }
+        } catch (RuntimeException e) {
+            reportUnknown(plugin, messages, player, true, value, currencyId, e);
+            event.setCancelled(true);
+            return;
         }
 
         if (success) {
@@ -107,5 +113,25 @@ public class NoteRedeemListener implements Listener {
     public static void refuseRemovedCurrency(UltiToolsPlugin plugin, Messages messages, Player player, double value, String currencyId) {
         EconomyText.send(messages, player, "economy.note.currency_removed", Arg.string("currency", String.valueOf(currencyId)));
         plugin.getLogger().warn(EconomyText.plain(messages, "economy.log.note_currency_removed", Arg.string("player", String.valueOf(player.getName())), Arg.string("amount", String.valueOf(value)), Arg.string("currency", String.valueOf(currencyId))));
+    }
+
+    /**
+     * Reports a note whose cash write ended in an error (UltiKits/UltiEconomy#109). The write may have
+     * been stored all the same, so neither the player nor the log is told that it failed. Money and
+     * notes are left as they are. Shared with {@code /note}.
+     *
+     * @param redeeming true when the note was being redeemed, false when it was being created
+     */
+    public static void reportUnknown(UltiToolsPlugin plugin, Messages messages, Player player, boolean redeeming,
+                                     double value, String currencyId, RuntimeException failure) {
+        // The framework's message names the operation; its cause says what went wrong, often on several lines.
+        String reason = failure.getCause() == null ? String.valueOf(failure.getMessage())
+                : failure.getMessage() + ": " + failure.getCause().getMessage();
+        plugin.getLogger().error(EconomyText.plain(messages, redeeming
+                        ? "economy.log.note_redeem_unknown" : "economy.log.note_create_unknown",
+                Arg.string("player", player.getName() + " (" + player.getUniqueId() + ")"),
+                Arg.string("amount", String.valueOf(value)), Arg.string("currency", currencyId),
+                Arg.string("reason", reason.replaceAll("\\s+", " "))));
+        EconomyText.send(messages, player, redeeming ? "economy.note.redeem_unknown" : "economy.note.create_unknown");
     }
 }

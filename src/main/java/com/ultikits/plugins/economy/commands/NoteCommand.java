@@ -85,6 +85,9 @@ public class NoteCommand extends BaseCommandExecutor {
         boolean paid = false;
         try {
             paid = economyService.takeCash(player.getUniqueId(), amount, currencyId);
+        } catch (RuntimeException e) {
+            NoteRedeemListener.reportUnknown(plugin, messages, player, false, amount, currencyId, e);
+            return;
         } finally {
             if (!paid) inventory.removeItem(note);
         }
@@ -117,10 +120,15 @@ public class NoteCommand extends BaseCommandExecutor {
         }
 
         boolean success;
-        if (currencyId.equals(economyService.getPrimaryCurrencyId())) {
-            success = economyService.addCash(player.getUniqueId(), value);
-        } else {
-            success = economyService.addCash(player.getUniqueId(), value, currencyId);
+        try {
+            if (currencyId.equals(economyService.getPrimaryCurrencyId())) {
+                success = economyService.addCash(player.getUniqueId(), value);
+            } else {
+                success = economyService.addCash(player.getUniqueId(), value, currencyId);
+            }
+        } catch (RuntimeException e) {
+            NoteRedeemListener.reportUnknown(plugin, messages, player, true, value, currencyId, e);
+            return;
         }
 
         if (success) {

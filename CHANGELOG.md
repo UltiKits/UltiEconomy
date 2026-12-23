@@ -36,6 +36,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A database error while interest re-reads a balance that changed at the same moment no longer stops that payment for the
   remaining players. That balance gets no interest this time, and the log says so.
   发放利息时，若某个余额恰好被同时修改、重新读取又遇到数据库错误，不再中断其余玩家的本次利息。该余额本次不发利息，日志会说明。
+- When creating or redeeming a money note ends in a database error, the player is now told that the result is unknown and to
+  contact an administrator, and one log line gives the player, amount, currency and reason. Known limitation: the module does
+  not find out whether the cash was changed, so a note may be missing or be paid out again. The README explains how to check
+  (UltiKits/UltiEconomy#109).
+  开票或兑换纸币时数据库报错，玩家现在会收到“结果无法确认、请联系管理员”的提示，日志用一行写明玩家、金额、货币和原因。已知限制：模块不会
+  查明现金是否已改动，因此可能少给纸币，或同一张纸币被再次兑付。核对方法见 README（UltiKits/UltiEconomy#109）。
 
 ### Notes for server owners / 服主须知
 
