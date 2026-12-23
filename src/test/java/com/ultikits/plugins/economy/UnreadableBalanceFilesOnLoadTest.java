@@ -162,6 +162,27 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
     }
 
     @Test
+    @DisplayName("a folder named like a balance file is ignored, as the framework ignores it")
+    void folderNamedLikeAFile() throws IOException {
+        Files.createDirectories(data.resolve("economy_accounts").resolve("old.json"));
+        Files.createDirectories(data.resolve("currency_balances").resolve("old.json"));
+
+        assertThat(startOnJson()).isTrue();
+        verify(logger, never()).error(anyString());
+    }
+
+    @Test
+    @DisplayName("a symbolic link is refused, because the framework does not load it")
+    void linkedAccount(@TempDir Path directory) throws IOException {
+        Path target = Files.writeString(directory.resolve("linked.json"), account("linked", STEVE, 5000, 700));
+        Files.createDirectories(data.resolve("economy_accounts"));
+        Files.createSymbolicLink(data.resolve("economy_accounts").resolve("linked.json"), target);
+
+        assertThat(startOnJson()).isFalse();
+        assertThat(error()).contains("linked.json");
+    }
+
+    @Test
     @DisplayName("SQLite starts even with a damaged file left in the JSON folder; MySQL is not checked either")
     void databasesAreNotChecked(@TempDir Path directory) throws IOException {
         write("economy_accounts", "broken", "");

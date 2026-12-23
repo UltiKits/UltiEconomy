@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -81,6 +82,10 @@ public final class UnreadableBalanceFiles {
         }
         try (DirectoryStream<Path> stored = Files.newDirectoryStream(folder, "*.json")) {
             for (Path file : stored) {
+                // The framework ignores folders. It ignores links too, but a link may stand for a balance.
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
                 String name = file.getFileName().toString();
                 T row = rows.getById(name.substring(0, name.length() - ".json".length()));
                 if (row == null || !hasOwner.test(row)) {
