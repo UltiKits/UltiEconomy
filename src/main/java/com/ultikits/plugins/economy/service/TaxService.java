@@ -82,7 +82,11 @@ public class TaxService {
             return false;
         }
         if (!(treasuryDataOperator instanceof Cached)) {
-            return deposit(amount, currencyId);
+            // On SQLite another thread of this server, such as a wealth tax collection, waits instead of
+            // changing the row between the read and the write of every attempt.
+            try (var ignored = SqliteWrites.acquire(treasuryDataOperator)) {
+                return deposit(amount, currencyId);
+            }
         }
         // Keep JSON row creation and the balance update in the same transaction.
         try {
@@ -158,6 +162,12 @@ public class TaxService {
         if (!Double.isFinite(amount)) {
             return false;
         }
+        try (var ignored = SqliteWrites.acquire(treasuryDataOperator)) {
+            return withdraw(amount, currencyId);
+        }
+    }
+
+    private boolean withdraw(double amount, String currencyId) throws IllegalAccessException {
         for (int attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
             List<TreasuryEntity> results = treasuryDataOperator.query()
                     .where("currency_id").eq(currencyId)

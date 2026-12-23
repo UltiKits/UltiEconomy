@@ -93,15 +93,19 @@ public final class ConfigRanges {
 
     /** These settings have no fallback, see {@link WealthTaxTerms}: the tax is not collected until they are corrected. */
     private static void enforceWealthTax(EconomyConfig config, PluginLogger logger, Messages messages) {
-        int interval = config.getWealthTaxInterval();
-        if (!WealthTaxTerms.isUsableInterval(interval)) {
+        Object interval = config.getWealthTaxInterval();
+        if (WealthTaxTerms.interval(interval) == null) {
             warnWealthTax(config, logger, messages, "interval", String.valueOf(interval),
                     Text.of(messages.key("economy.warn.range_wealth_tax_interval")));
         }
-        int days = config.getWealthTaxInactiveDays();
-        if (!WealthTaxTerms.isUsableInactiveDays(days)) {
+        Object days = config.getWealthTaxInactiveDays();
+        if (WealthTaxTerms.inactiveDays(days) == null) {
             warnWealthTax(config, logger, messages, "inactive-days", String.valueOf(days),
                     Text.of(messages.key("economy.warn.range_wealth_tax_inactive_days")));
+        }
+        if (!(config.getWealthTaxExemptPermission() instanceof String)) {
+            warnWealthTax(config, logger, messages, "exempt-permission", String.valueOf(config.getWealthTaxExemptPermission()),
+                    Text.of(messages.key("economy.warn.range_wealth_tax_exempt_permission")));
         }
         String bracket = WealthTaxTerms.unusableBracket(config.getWealthTaxBrackets());
         if (bracket != null) {

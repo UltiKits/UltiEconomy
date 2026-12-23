@@ -14,9 +14,10 @@ import java.util.concurrent.TimeUnit;
  *
  * @param intervalMillis time between two collections
  * @param inactiveMillis how long after a player was last online they are still taxed; -1 for always
+ * @param exemptPermission who holds it is not taxed; empty for nobody
  * @param brackets       ascending; each rate applies to the wealth between its {@code above} and the next
  */
-public record WealthTaxTerms(long intervalMillis, long inactiveMillis, List<Bracket> brackets) {
+public record WealthTaxTerms(long intervalMillis, long inactiveMillis, String exemptPermission, List<Bracket> brackets) {
 
     static final int MIN_INTERVAL_SECONDS = 60;
 
@@ -26,23 +27,35 @@ public record WealthTaxTerms(long intervalMillis, long inactiveMillis, List<Brac
 
     /** @return the terms, or null when any setting cannot be used as written */
     public static WealthTaxTerms from(EconomyConfig config) {
-        int interval = config.getWealthTaxInterval();
-        int days = config.getWealthTaxInactiveDays();
+        Long interval = interval(config.getWealthTaxInterval());
+        Long days = inactiveDays(config.getWealthTaxInactiveDays());
         List<Bracket> brackets = new ArrayList<>();
-        if (!isUsableInterval(interval) || !isUsableInactiveDays(days)
+        if (interval == null || days == null || !(config.getWealthTaxExemptPermission() instanceof String exempt)
                 || readBrackets(config.getWealthTaxBrackets(), brackets) != null) {
             return null;
         }
         return new WealthTaxTerms(TimeUnit.SECONDS.toMillis(interval),
-                days == -1 ? -1 : TimeUnit.DAYS.toMillis(days), List.copyOf(brackets));
+                days == -1 ? -1 : TimeUnit.DAYS.toMillis(days), exempt, List.copyOf(brackets));
     }
 
-    static boolean isUsableInterval(int seconds) {
-        return seconds >= MIN_INTERVAL_SECONDS;
+    /** @return the seconds, or null when {@code written} cannot be used */
+    static Long interval(Object written) {
+        Long seconds = whole(written);
+        return seconds != null && seconds >= MIN_INTERVAL_SECONDS ? seconds : null;
     }
 
-    static boolean isUsableInactiveDays(int days) {
-        return days == -1 || days >= 1;
+    /** @return the days, or null when {@code written} cannot be used */
+    static Long inactiveDays(Object written) {
+        Long days = whole(written);
+        return days != null && (days == -1 || days >= 1) ? days : null;
+    }
+
+    private static Long whole(Object written) {
+        try {
+            return new BigDecimal(String.valueOf(written)).longValueExact();
+        } catch (ArithmeticException | NumberFormatException notWhole) {
+            return null;
+        }
     }
 
     /** @return the first part of {@code written} that cannot be used, as text; null when all of it can */

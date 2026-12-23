@@ -9,6 +9,8 @@ import com.ultikits.ultitools.text.Messages;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Files;
@@ -93,8 +95,39 @@ class WealthTaxConfigTest extends LiveEconomy {
         var config = load("wealth-tax:\n  interval: 24\n  inactive-days: 0\n");
         assertThat(WealthTaxTerms.from(config)).isNull();
         assertThat(warnings(config)).hasSize(2)
-                .anySatisfy(line -> assertThat(line).contains("wealth-tax.interval", "24", "60 or more, in seconds"))
+                .anySatisfy(line -> assertThat(line).contains("wealth-tax.interval", "24", "a whole number of seconds, 60 or more"))
                 .anySatisfy(line -> assertThat(line).contains("wealth-tax.inactive-days", "0", "-1 (tax everyone)"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"interval, true, whole number", "interval, ~, whole number", "inactive-days, ~, whole number", "interval, 7d, whole number", "interval, 24h, whole number", "interval, 3600.5, whole number",
+            "interval, 1.0e+40, whole number", "interval, [3600], whole number",
+            "inactive-days, 3d, whole number", "inactive-days, 7.9, whole number", "inactive-days, never, whole number",
+            "exempt-permission, [a.b], one permission", "exempt-permission, {a: b}, one permission"})
+    void aValueThatCannotBeReadStopsTheTaxInsteadOfBeingReplacedByTheDefault(String key, String written, String range)
+            throws Exception {
+        String usable = "wealth-tax:\n  enabled: true\n";
+        String mistyped = usable + "  " + key + ": " + written + "\n";
+        var started = load(mistyped);
+        assertThat(WealthTaxTerms.from(started)).as("at start").isNull();
+        assertThat(warnings(started)).singleElement().asString()
+                .contains("wealth-tax." + key, range, "No wealth tax is collected");
+
+        var reloaded = load(usable);
+        assertThat(WealthTaxTerms.from(reloaded)).isNotNull();
+        Files.writeString(folder.resolve("config/config.yml"), mistyped);
+        reloaded.reload();
+        assertThat(WealthTaxTerms.from(reloaded)).as("after a reload").isNull();
+        assertThat(warnings(reloaded)).singleElement().asString().contains("wealth-tax." + key);
+        reloaded.save();
+        assertThat(onDisk().get("wealth-tax." + key)).as("the file keeps what was written").isNotIn(86400, 7);
+    }
+
+    @Test
+    void wholeNumbersAreReadHoweverTheyAreWritten() throws Exception {
+        var terms = WealthTaxTerms.from(load("wealth-tax:\n  interval: \"3600\"\n  inactive-days: 3.0\n"));
+        assertThat(terms.intervalMillis()).isEqualTo(3_600_000);
+        assertThat(terms.inactiveMillis()).isEqualTo(3 * 86_400_000L);
     }
 
     @Test

@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -103,13 +104,13 @@ public class WealthTaxService {
     /** Looks every 30 seconds whether a collection is due. Permissions are read here, on the server thread. */
     @Scheduled(delay = CHECK_TICKS, period = CHECK_TICKS)
     public void check() {
-        WealthTaxTerms terms = isEnabled() ? WealthTaxTerms.from(config) : null;
+        WealthTaxTerms terms = terms();
         if (terms == null) {
             return;
         }
         Map<String, Boolean> online = new HashMap<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            online.put(player.getUniqueId().toString(), isExempt(player));
+            online.put(player.getUniqueId().toString(), isExempt(player, terms));
         }
         collections.submit(scheduler().async(), () -> guarded(() -> run(terms, online)));
     }
@@ -124,21 +125,22 @@ public class WealthTaxService {
     public void left(Player player) {
         String uuid = player.getUniqueId().toString();
         written.remove(uuid);
-        if (!isEnabled()) {
+        WealthTaxTerms terms = terms();
+        if (terms == null) {
             return;
         }
-        boolean exempt = isExempt(player);
+        boolean exempt = isExempt(player, terms);
         long now = clock.getAsLong();
         scheduler().async().execute(() -> guarded(() -> see(uuid, exempt, now)));
     }
 
-    private boolean isEnabled() {
-        return config.isTaxEnabled() && config.isWealthTaxEnabled();
+    /** @return null while no wealth tax is collected: switched off, or a setting cannot be used */
+    private WealthTaxTerms terms() {
+        return config.isTaxEnabled() && config.isWealthTaxEnabled() ? WealthTaxTerms.from(config) : null;
     }
 
-    private boolean isExempt(Player player) {
-        String permission = config.getWealthTaxExemptPermission();
-        return permission != null && !permission.isEmpty() && player.hasPermission(permission);
+    private static boolean isExempt(Player player, WealthTaxTerms terms) {
+        return !terms.exemptPermission().isEmpty() && player.hasPermission(terms.exemptPermission());
     }
 
     private Scheduler scheduler() {
@@ -187,8 +189,9 @@ public class WealthTaxService {
             state.setFinished(false);
         }
         state.setProgressAt(now);
-        if (save(state) && collect(state, terms, online, now)) {
-            announce(state.getCycle(), online);
+        // The next check announces it, to those online then: a player may join while this one runs.
+        if (save(state)) {
+            collect(state, terms, online, now);
         }
     }
 
@@ -211,8 +214,7 @@ public class WealthTaxService {
         return atomically(() -> states.updateIf(state, where("version", read)));
     }
 
-    /** @return whether this server finished the collection */
-    private boolean collect(WealthTaxStateEntity state, WealthTaxTerms terms, Map<String, Boolean> online, long now) {
+    private void collect(WealthTaxStateEntity state, WealthTaxTerms terms, Map<String, Boolean> online, long now) {
         Map<String, WealthTaxPlayerEntity> records = new HashMap<>();
         for (WealthTaxPlayerEntity player : WalletScan.read(players, owner::isUnloading)) {
             records.put(player.getId(), player);
@@ -221,12 +223,12 @@ public class WealthTaxService {
         String reason = null;
         for (PlayerAccountEntity account : WalletScan.read(accounts, owner::isUnloading)) {
             if (owner.isUnloading()) {
-                return false;
+                return;
             }
             if (clock.getAsLong() - state.getProgressAt() >= BEAT_MILLIS) {
                 state.setProgressAt(clock.getAsLong());
                 if (!save(state)) {
-                    return false;
+                    return;
                 }
             }
             if (!isTaxable(records.get(account.getUuid()), online.get(account.getUuid()), terms, now)
@@ -242,14 +244,12 @@ public class WealthTaxService {
         }
         // A scan stopped by an unload is incomplete; the next start finishes the collection.
         if (owner.isUnloading()) {
-            return false;
+            return;
         }
         state.setFinished(true);
-        if (!save(state)) {
-            return false;
+        if (save(state)) {
+            logResult(state.getCycle(), failed, reason);
         }
-        logResult(state.getCycle(), failed, reason);
-        return true;
     }
 
     private static boolean isTaxable(WealthTaxPlayerEntity record, Boolean exemptOnline, WealthTaxTerms terms, long now) {
@@ -331,7 +331,7 @@ public class WealthTaxService {
 
     private void tell(String uuid, boolean returning) {
         WealthTaxPlayerEntity pending = players.getById(uuid);
-        if (pending == null || pending.getNoticeCount() == 0) {
+        if (pending == null || pending.getNoticeCount() == 0 || owner.isUnloading()) {
             return;
         }
         // Taken before it is shown, so that two servers or two events cannot both show it.
@@ -348,15 +348,19 @@ public class WealthTaxService {
         if (notice.count() == 0) {
             return;
         }
-        scheduler().global().execute(() -> {
-            Player player = Bukkit.getPlayer(UUID.fromString(uuid));
-            if (player != null) {
-                show(player, notice, returning);
-            } else {
-                // Left meanwhile: keep it for the next login.
-                scheduler().async().execute(() -> guarded(() -> giveBack(uuid, notice)));
-            }
-        });
+        try {
+            scheduler().global().execute(() -> {
+                Player player = Bukkit.getPlayer(UUID.fromString(uuid));
+                if (player != null) {
+                    show(player, notice, returning);
+                } else {
+                    // Left meanwhile: keep it for the next login.
+                    scheduler().async().execute(() -> guarded(() -> giveBack(uuid, notice)));
+                }
+            });
+        } catch (RejectedExecutionException unloading) {
+            giveBack(uuid, notice);
+        }
     }
 
     private void show(Player player, Notice notice, boolean returning) {

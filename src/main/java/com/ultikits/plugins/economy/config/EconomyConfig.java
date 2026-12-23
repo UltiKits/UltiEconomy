@@ -109,19 +109,19 @@ public class EconomyConfig extends AbstractConfigEntity {
     @ConfigEntry(path = "wealth-tax.enabled", comment = "{economy.config.comment.wealth_tax.enabled}")
     private boolean wealthTaxEnabled = false;
 
+    // The settings below are kept as written: for a typed field the framework replaces what it cannot read,
+    // such as 7d or 2%, by the default, and players would be taxed by terms the operator did not choose.
+    // WealthTaxTerms reads them.
+
     @ConfigEntry(path = "wealth-tax.interval", comment = "{economy.config.comment.wealth_tax.interval}")
-    private int wealthTaxInterval = 86400;
+    private Object wealthTaxInterval = 86400;
 
     @ConfigEntry(path = "wealth-tax.inactive-days", comment = "{economy.config.comment.wealth_tax.inactive_days}")
-    private int wealthTaxInactiveDays = 7;
+    private Object wealthTaxInactiveDays = 7;
 
     @ConfigEntry(path = "wealth-tax.exempt-permission", comment = "{economy.config.comment.wealth_tax.exempt_permission}")
-    private String wealthTaxExemptPermission = "ultieconomy.wealthtax.exempt";
+    private Object wealthTaxExemptPermission = "ultieconomy.wealthtax.exempt";
 
-    /**
-     * Kept as written: a typed list would drop an entry the framework cannot read, or fall back to
-     * these defaults, and tax players by rates the operator did not choose. {@link WealthTaxTerms} reads it.
-     */
     @ConfigEntry(path = "wealth-tax.brackets", comment = "{economy.config.comment.wealth_tax.brackets}")
     private Object wealthTaxBrackets = List.of(bracket(10000, 0.01), bracket(100000, 0.02));
 

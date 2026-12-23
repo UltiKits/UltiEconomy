@@ -100,9 +100,10 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 - **The rate is per collection, not per day.** If you shorten `interval`, lower the rates too: `interval: 3600` with the default brackets takes the tax 24 times a day.
 - **What counts.** Only the primary currency's cash plus bank. Other currencies do not count, and neither do money notes: a player who keeps wealth in paper risks losing it instead of paying tax.
 - **Who pays.** Every player who was online in the last `inactive-days` days, online or not at that moment. Others are not taxed, and nothing is collected later for the time they were away. When you first turn the tax on, players are counted from the first time they are seen with it on.
-- **Exemption.** Give a player `ultieconomy.wealthtax.exempt`; operators have it by default. This is not the transfer tax's `ultieconomy.tax.exempt`. For a player who is offline, the permission as it was when they were last online applies.
+- **Exemption.** Give a player `ultieconomy.wealthtax.exempt`; operators have it by default. This is not the transfer tax's `ultieconomy.tax.exempt`. For a player who is offline, the permission as it was when they were last online with the tax running applies: nothing is recorded while the tax is off, so after you turn it on again, a player who got the permission in between is taxed until they come online once.
 - **Restarts and several servers.** The time of the last collection is kept in the database. A restart neither repeats nor postpones a collection, and intervals missed while the server was down are collected once. Servers sharing a database collect once between them; keep `wealth-tax` the same on all of them.
-- **Mistakes in the settings.** If a bracket, `interval` or `inactive-days` cannot be used, nothing is collected and the console names the setting. Entries under `brackets` go from low to high.
+- **Mistakes in the settings.** If a bracket, `interval`, `inactive-days` or `exempt-permission` cannot be used, nothing is collected and the console names the setting. `interval` and `inactive-days` are whole numbers: `7d` is not read as seven days. Entries under `brackets` go from low to high.
+- **Messages.** A charged player sees one chat line within 30 seconds of the collection, or one line with the total at the next login. If the server stops at the very moment a line is about to be shown, that line is lost; the amount charged is not affected.
 - Turning the tax off and on again continues from the last collection, so one may be due at once.
 
 默认关闭。设置 `wealth-tax.enabled: true`，保持 `tax.enabled: true`，执行 `/ul reload UltiTools-Economy` 即可开启。开启后满一个间隔才第一次收税。
@@ -111,9 +112,10 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 - **税率按每次收税计，不是按天计。** 缩短 `interval` 时请同时调低税率：`interval: 3600` 配默认分档，等于一天收 24 次。
 - **计税范围。** 只算主货币的现金加银行存款。其他货币不算，纸币也不算：把财富换成纸币的玩家不用交税，但要自己承担丢失的风险。
 - **向谁收。** 最近 `inactive-days` 天内上过线的玩家都收，收税时不必在线。其余玩家暂停收税，回来后也不补收。首次开启时，从开启后第一次见到该玩家算起。
-- **免税。** 给玩家 `ultieconomy.wealthtax.exempt` 权限；OP 默认拥有。它与转账税的 `ultieconomy.tax.exempt` 是两个权限。离线玩家按最后一次在线时是否拥有该权限计算。
+- **免税。** 给玩家 `ultieconomy.wealthtax.exempt` 权限；OP 默认拥有。它与转账税的 `ultieconomy.tax.exempt` 是两个权限。离线玩家按收税开启期间最后一次在线时是否拥有该权限计算：关闭期间不做记录，所以重新开启后，关闭期间才拿到权限的玩家要上线一次才会免税。
 - **重启与多台服务器。** 上次收税时间保存在数据库中。重启不会重复收税，也不会重新计时；停服期间错过的多次只收一次。共用数据库的几台服务器合起来只收一次，请让它们的 `wealth-tax` 设置保持一致。
-- **设置写错。** 分档、`interval` 或 `inactive-days` 无法使用时不收税，控制台会指出是哪一项。`brackets` 里的各项须从低到高排列。
+- **设置写错。** 分档、`interval`、`inactive-days` 或 `exempt-permission` 无法使用时不收税，控制台会指出是哪一项。`interval` 和 `inactive-days` 只能写整数，`7d` 不会当作七天。`brackets` 里的各项须从低到高排列。
+- **通知。** 被收税的玩家会在收税后 30 秒内看到一行聊天消息；不在线的，下次登录时看到一行合计。如果服务器恰好在显示的那一刻停止，这行消息会丢失，扣款金额不受影响。
 - 关闭后再开启会接着上次收税的时间算，因此可能马上就到期。
 
 ## PlaceholderAPI Placeholders / 占位符

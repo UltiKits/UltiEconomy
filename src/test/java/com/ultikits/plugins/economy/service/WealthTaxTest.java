@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -45,6 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -69,6 +71,8 @@ class WealthTaxTest extends LiveEconomy {
         final EconomyConfig config = new EconomyConfig();
         final UltiEconomy plugin = mock(UltiEconomy.class);
         final PluginLogger log = mock(PluginLogger.class);
+        final TaskContext async = mock(TaskContext.class);
+        final TaskContext global = mock(TaskContext.class);
         final Map<Class<?>, DataOperator<?>> tables;
         final WealthTaxService service;
 
@@ -80,14 +84,15 @@ class WealthTaxTest extends LiveEconomy {
             when(currencies.getPrimaryCurrencyId()).thenReturn("coins");
             when(plugin.getCurrencyManager()).thenReturn(currencies);
             when(plugin.getLogger()).thenReturn(log);
-            var task = mock(TaskContext.class);
-            doAnswer(call -> {
-                call.<Runnable>getArgument(0).run();
-                return null;
-            }).when(task).execute(any());
+            for (var task : List.of(async, global)) {
+                doAnswer(call -> {
+                    call.<Runnable>getArgument(0).run();
+                    return null;
+                }).when(task).execute(any());
+            }
             var scheduler = mock(Scheduler.class);
-            when(scheduler.async()).thenReturn(task);
-            when(scheduler.global()).thenReturn(task);
+            when(scheduler.async()).thenReturn(async);
+            when(scheduler.global()).thenReturn(global);
             var beans = mock(BeanRegistry.class);
             when(beans.getBean(Scheduler.class)).thenReturn(scheduler);
             when(plugin.getBeanRegistry()).thenReturn(beans);
@@ -501,6 +506,8 @@ class WealthTaxTest extends LiveEconomy {
         nextDay();
         drain(player);
         server.run(player.getUniqueId());
+        assertThat(drain(player)).as("told by the next check").isEmpty();
+        server.run(player.getUniqueId());
         assertThat(drain(player)).containsExactly("Wealth tax collected: $2,900.00 (cash $1,000.00, bank $1,900.00)");
         server.run(player.getUniqueId());
         server.service.joined(player);
@@ -550,11 +557,53 @@ class WealthTaxTest extends LiveEconomy {
         UUID gone = account(server, 50000, 0);
         server.run(gone);
         nextDay();
+        server.run(gone);
         // Still in this check's list of online players, but already off the server.
         server.run(gone);
         var row = server.table(WealthTaxPlayerEntity.class).getById(gone.toString());
         assertThat(row.getNoticeCount()).isEqualTo(1);
         assertThat(row.getNoticeCash()).isEqualTo(400);
+    }
+
+    @Test
+    void aPlayerWhoJoinedDuringTheCollectionIsToldAtTheNextCheck(ServerMock bukkit) {
+        var server = server();
+        PlayerMock player = bukkit.addPlayer();
+        setWallet(server, player, 50000, 0);
+        server.run(player.getUniqueId());
+        drain(player);
+        nextDay();
+        // Not yet online when the collection began.
+        server.run();
+        assertThat(drain(player)).isEmpty();
+        server.run(player.getUniqueId());
+        assertThat(drain(player)).containsExactly("Wealth tax collected: $400.00 (cash $400.00, bank $0.00)");
+        server.run(player.getUniqueId());
+        assertThat(drain(player)).isEmpty();
+    }
+
+    @Test
+    void aNoticeIsKeptWhenTheModuleIsUnloading(ServerMock bukkit) {
+        var server = server();
+        PlayerMock player = bukkit.addPlayer();
+        setWallet(server, player, 50000, 0);
+        server.run(player.getUniqueId());
+        server.service.left(player);
+        nextDay();
+        server.run();
+        drain(player);
+
+        var refusing = server.restarted();
+        doThrow(new RejectedExecutionException("unloading")).when(refusing.global).execute(any());
+        refusing.service.joined(player);
+        var unloading = server.restarted();
+        when(unloading.plugin.isUnloading()).thenReturn(true);
+        unloading.service.joined(player);
+        assertThat(drain(player)).isEmpty();
+
+        server.restarted().service.joined(player);
+        assertThat(drain(player)).containsExactly(
+                "While you were away, wealth tax was collected 1 time(s): $400.00 in total");
     }
 
     @Test
