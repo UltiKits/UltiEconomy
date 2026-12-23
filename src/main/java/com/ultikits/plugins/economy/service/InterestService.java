@@ -21,7 +21,9 @@ import org.bukkit.entity.Player;
 import com.ultikits.ultitools.scheduling.Scheduler;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.UUID;
@@ -138,11 +140,15 @@ public class InterestService {
     private void distributeInterest(Terms terms, BiConsumer<String, Runnable> notify) {
         // Primary currency interest
         List<PlayerAccountEntity> accounts = WalletScan.read(dataOperator, owner::isUnloading);
+        // Currency rows hold no name; a failure line takes it from the accounts read here.
+        Map<String, String> names = new HashMap<>();
         for (PlayerAccountEntity account : accounts) {
             if (owner.isUnloading()) {
                 return;
             }
-            double interest = pay(dataOperator, account, account.getUuid(), null, PlayerAccountEntity::getCash,
+            names.put(account.getUuid(), account.getPlayerName());
+            double interest = pay(dataOperator, account, playerLabel(account.getUuid(), account.getPlayerName()),
+                    null, PlayerAccountEntity::getCash,
                     PlayerAccountEntity::getBank, PlayerAccountEntity::setBank,
                     row -> terms.creditFor(row.getBank(), terms.primaryCap()));
             if (interest > 0) {
@@ -170,7 +176,8 @@ public class InterestService {
             if (def == null || !def.isBankEnabled()) {
                 continue;
             }
-            double interest = pay(currencyDataOperator, balance, balance.getUuid(), balance.getCurrencyId(),
+            double interest = pay(currencyDataOperator, balance,
+                    playerLabel(balance.getUuid(), names.get(balance.getUuid())), balance.getCurrencyId(),
                     CurrencyBalanceEntity::getCash, CurrencyBalanceEntity::getBank, CurrencyBalanceEntity::setBank,
                     row -> terms.creditFor(row.getBank(), def.getMaxBankBalance()));
             if (interest > 0) {
@@ -204,16 +211,17 @@ public class InterestService {
      * not overwritten. When the write does not apply the row is read again by id and its interest
      * worked out again from the balance now stored, at most {@link #MAX_WRITE_ATTEMPTS} times.
      *
-     * <p>A failure -- the write throws, the row is gone on the re-read (another writer removed it,
-     * UltiKits/UltiEconomy#40), or it kept changing on every attempt -- is logged, the row object keeps
+     * <p>A failure -- the write throws, the re-read throws, the row is gone on the re-read (another writer
+     * removed it, UltiKits/UltiEconomy#40), or it kept changing on every attempt -- is logged, the row object keeps
      * its old balance, and 0 comes back, so the caller tells nobody. A write that throws may have been
      * stored; it is not repeated, and its log line says that the result is unknown.
      *
+     * @param player     the row's owner for the log, see {@link #playerLabel}
      * @param currencyId the row's currency for the log, or null for the primary currency
      * @return the interest written, or 0 when none is known to have been credited
      */
     private <T extends com.ultikits.ultitools.abstracts.data.BaseDataEntity<String>> double pay(
-            DataOperator<T> operator, T row, String uuid, String currencyId, ToDoubleFunction<T> cash,
+            DataOperator<T> operator, T row, String player, String currencyId, ToDoubleFunction<T> cash,
             ToDoubleFunction<T> bank, ObjDoubleConsumer<T> setBank, ToDoubleFunction<T> creditFor) {
         T current = row;
         for (int attempt = 1; ; attempt++) {
@@ -237,14 +245,21 @@ public class InterestService {
                 written = operator.updateIf(current, where("cash", readCash), where("bank", before));
             } catch (RuntimeException e) {
                 setBank.accept(current, before);
-                logUnknown(uuid, currencyId, before, interest, e);
+                logUnknown(player, currencyId, before, interest, e);
                 return 0;
             }
             if (written) {
                 return interest;
             }
             setBank.accept(current, before);
-            T fresh = operator.getById(current.getId());
+            T fresh;
+            try {
+                fresh = operator.getById(current.getId());
+            } catch (RuntimeException e) {
+                // The write above did not apply, so nothing was credited; the other rows are still paid.
+                logFailure(Text.plain(String.valueOf(e.getMessage())));
+                return 0;
+            }
             if (fresh == null) {
                 logFailure(Text.of(messages.key("economy.log.interest_row_gone")));
                 return 0;
@@ -261,10 +276,15 @@ public class InterestService {
         plugin.getLogger().error(EconomyText.plain(messages, "economy.log.interest_write_failed", Arg.text("reason", reason)));
     }
 
-    private void logUnknown(String uuid, String currencyId, double before, double interest, RuntimeException failure) {
+    /** The name {@code /eco check} takes, with the UUID that identifies the player; the UUID alone without a name. */
+    private static String playerLabel(String uuid, String name) {
+        return name == null || name.isBlank() ? uuid : name + " (" + uuid + ")";
+    }
+
+    private void logUnknown(String player, String currencyId, double before, double interest, RuntimeException failure) {
         String currency = currencyId != null ? currencyId : currencyManager.getPrimaryCurrencyId();
         plugin.getLogger().error(EconomyText.plain(messages, "economy.log.interest_write_unknown",
-                Arg.string("player", String.valueOf(uuid)), Arg.string("currency", currency),
+                Arg.string("player", String.valueOf(player)), Arg.string("currency", currency),
                 Arg.string("before", BigDecimal.valueOf(before).toPlainString()),
                 Arg.string("amount", BigDecimal.valueOf(interest).toPlainString()),
                 Arg.text("reason", Text.plain(String.valueOf(failure.getMessage())))));

@@ -581,6 +581,7 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
         @DisplayName("a failed write sends no 'interest received' message, and the next account is still paid")
         void failedWriteIsNotAnnounced(ServerMock server) throws Exception {
             PlayerAccountEntity failing = account(playerOneId, 10000.0);
+            failing.setPlayerName("Alice");
             PlayerAccountEntity next = account(playerTwoId, 10000.0);
             when(dataOperator.getAll()).thenReturn(Arrays.asList(failing, next));
             doThrow(new IllegalStateException("write failed")).when(dataOperator).updateIf(eq(failing), any(WhereCondition[].class));
@@ -596,9 +597,10 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
             assertThat(failingOwner.nextComponentMessage()).isNull();
             interestMessage(nextOwner, "$300.00");
             // The write may have been stored before the error, so the operator is told to check, not that
-            // nothing was credited (UltiKits/UltiEconomy#110). The line is in the server's language (zh here).
+            // nothing was credited (UltiKits/UltiEconomy#110). The line is in the server's language (zh here) and
+            // gives the name /eco check takes as well as the UUID.
             verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_unknown"),
-                    playerOneId, "coins", "10000.0", "300.0", "write failed"));
+                    "Alice (" + playerOneId + ")", "coins", "10000.0", "300.0", "write failed"));
             verify(logger, never()).error(String.format(
                     CatalogueText.text("zh", "economy.log.interest_write_failed"), "write failed"));
             assertThat(next.getBank()).isCloseTo(10300.0, within(1e-6));
@@ -607,8 +609,11 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
         @Test
         @DisplayName("a currency balance write that ends in an error names the player, currency and amounts (UltiEconomy#110)")
         void unknownCurrencyWriteNamesWhatToCheck() {
-            when(dataOperator.getAll()).thenReturn(Collections.emptyList());
-            when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(balance(playerOneId, "silver", 1000.0)));
+            PlayerAccountEntity named = account(playerOneId, 0.0);
+            named.setPlayerName("Alice");
+            when(dataOperator.getAll()).thenReturn(Collections.singletonList(named));
+            when(currencyDataOperator.getAll()).thenReturn(Arrays.asList(
+                    balance(playerOneId, "silver", 1000.0), balance(playerTwoId, "silver", 2000.0)));
             doThrow(new IllegalStateException("write failed")).when(currencyDataOperator)
                     .updateIf(any(CurrencyBalanceEntity.class), any(WhereCondition[].class));
             com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
@@ -618,7 +623,36 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
             service.distributeInterest();
 
             verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_unknown"),
-                    playerOneId, "silver", "1000.0", "30.0", "write failed"));
+                    "Alice (" + playerOneId + ")", "silver", "1000.0", "30.0", "write failed"));
+            // No account row, so no name is known: the UUID alone.
+            verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_unknown"),
+                    playerTwoId, "silver", "2000.0", "60.0", "write failed"));
+        }
+
+        @Test
+        @DisplayName("a re-read that fails after a write that did not apply is logged as not credited, and the next account is still paid")
+        void failedReReadDoesNotStopThePayment(ServerMock server) throws Exception {
+            PlayerAccountEntity changed = account(playerOneId, 10000.0);
+            changed.setId("changed-row");
+            PlayerAccountEntity next = account(playerTwoId, 10000.0);
+            when(dataOperator.getAll()).thenReturn(Arrays.asList(changed, next));
+            when(dataOperator.updateIf(eq(changed), any(WhereCondition[].class))).thenReturn(false);
+            when(dataOperator.getById("changed-row")).thenThrow(new IllegalStateException("read failed"));
+            com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
+                    mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
+            lenient().when(plugin.getLogger()).thenReturn(logger);
+            var changedOwner = player(server, playerOneId);
+            var nextOwner = player(server, playerTwoId);
+            when(economyService.formatAmount(300.0)).thenReturn("$300.00");
+
+            service.distributeInterest();
+
+            assertThat(changed.getBank()).isEqualTo(10000.0);
+            assertThat(changedOwner.nextComponentMessage()).isNull();
+            verify(logger).error(String.format(
+                    CatalogueText.text("zh", "economy.log.interest_write_failed"), "read failed"));
+            interestMessage(nextOwner, "$300.00");
+            assertThat(next.getBank()).isCloseTo(10300.0, within(1e-6));
         }
 
         /**

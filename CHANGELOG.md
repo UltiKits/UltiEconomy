@@ -37,6 +37,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   balance before crediting it by hand (UltiKits/UltiEconomy#110).
   写入利息或交易税时数据库报错，日志现在会说明结果未知，不再说未入账。利息日志会写明玩家、货币、原余额和利息，方便先核对余额再决定是否手工补发
   （UltiKits/UltiEconomy#110）。
+- A database error while interest re-reads a balance that changed at the same moment no longer stops that payment for the
+  remaining players. That balance gets no interest this time, and the log says so.
+  发放利息时，若某个余额恰好被同时修改、重新读取又遇到数据库错误，不再中断其余玩家的本次利息。该余额本次不发利息，日志会说明。
 
 ## [4.0.0] - 2026-12-07
 
