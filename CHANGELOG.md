@@ -25,6 +25,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **从 2.0.0 直接升级现在多一步。** 没有这条记录的数据库，在没有账户时，或主货币没有钱包记录且其他每种已配置货币都有钱包记录时，正常启动；否则模块不启动，因为 2.0.0 的数据库与更换过主货币的数据库看起来一样。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启；更换过的，请改回原来的主货币。在首次安装本版本的重启里新增其他货币时，也会这样拒绝启动。
 - 已知限制：不要在首次安装本版本的那次重启里更换主货币。如果新货币还没有钱包记录，且旧货币已从文件中删除或数据库直接来自 2.0.0，账户会被记为新货币。金额不变，但之后改回旧货币会被拒绝。首次启动会在日志中写明记录的货币，README 说明了如何更正错误记录。
 - Vault 已弃用的按玩家名调用的方法，现在对在线或在服务器玩家缓存中的玩家，与 `OfflinePlayer` 版本使用同一账户。其他名字不会创建账户或入账：存取款返回失败和“玩家不存在”。离线模式下，大小写不同的名字属于另一位玩家，会被拒绝。查找名字不会发起网络请求（UltiKits/UltiEconomy#75）。
+- The first transaction tax collected in a currency is no longer counted twice when the database stores the new treasury row
+  but reports an error, such as a MySQL read timeout (UltiKits/UltiEconomy#108).
+  数据库已存入新的国库记录却返回错误（例如 MySQL 读取超时）时，某货币的第一笔交易税不再重复计入国库（UltiKits/UltiEconomy#108）。
+- When writing interest or transaction tax ends in a database error, the log now says that the result is unknown instead of
+  saying that nothing was added. The interest line names the player, currency, balance and interest, so you can check the
+  balance before crediting it by hand (UltiKits/UltiEconomy#110).
+  写入利息或交易税时数据库报错，日志现在会说明结果未知，不再说未入账。利息日志会写明玩家、货币、原余额和利息，方便先核对余额再决定是否手工补发
+  （UltiKits/UltiEconomy#110）。
+- A database error while interest re-reads a balance that changed at the same moment no longer stops that payment for the
+  remaining players. That balance gets no interest this time, and the log says so.
+  发放利息时，若某个余额恰好被同时修改、重新读取又遇到数据库错误，不再中断其余玩家的本次利息。该余额本次不发利息，日志会说明。
 
 ### Notes for server owners / 服主须知
 

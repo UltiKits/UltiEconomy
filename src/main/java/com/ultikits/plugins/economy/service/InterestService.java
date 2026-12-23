@@ -20,7 +20,10 @@ import org.bukkit.entity.Player;
 
 import com.ultikits.ultitools.scheduling.Scheduler;
 
+import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.UUID;
@@ -124,9 +127,10 @@ public class InterestService {
      *       above 0, the same caps a deposit obeys. The credit is the smallest of rate x balance,
      *       {@code interest.max-interest} (when above 0) and the room left under the cap; a balance
      *       with no room gets nothing.</li>
-     *   <li>The owner is told only after the write succeeded. A write that fails -- it throws, or it
-     *       matches no stored row because another writer removed the row after it was read -- is
-     *       logged, the row keeps its old balance, and the payment carries on with the next row.</li>
+     *   <li>The owner is told only after the write succeeded. A write that matches no stored row,
+     *       because another writer removed the row after it was read, is logged as not credited. A write
+     *       that throws may still have been stored, so it is logged as unknown for an operator to check
+     *       (UltiKits/UltiEconomy#110). Either way the payment carries on with the next row.</li>
      * </ul>
      */
     public void distributeInterest() {
@@ -136,12 +140,17 @@ public class InterestService {
     private void distributeInterest(Terms terms, BiConsumer<String, Runnable> notify) {
         // Primary currency interest
         List<PlayerAccountEntity> accounts = WalletScan.read(dataOperator, owner::isUnloading);
+        // Currency rows hold no name; a failure line takes it from the accounts read here.
+        Map<String, String> names = new HashMap<>();
         for (PlayerAccountEntity account : accounts) {
             if (owner.isUnloading()) {
                 return;
             }
-            double interest = pay(dataOperator, account, PlayerAccountEntity::getCash, PlayerAccountEntity::getBank,
-                    PlayerAccountEntity::setBank, row -> terms.creditFor(row.getBank(), terms.primaryCap()));
+            names.put(account.getUuid(), account.getPlayerName());
+            double interest = pay(dataOperator, account, playerLabel(account.getUuid(), account.getPlayerName()),
+                    null, PlayerAccountEntity::getCash,
+                    PlayerAccountEntity::getBank, PlayerAccountEntity::setBank,
+                    row -> terms.creditFor(row.getBank(), terms.primaryCap()));
             if (interest > 0) {
                 notify.accept(account.getUuid(), () -> notifyPlayer(account.getUuid(), interest));
             }
@@ -167,8 +176,9 @@ public class InterestService {
             if (def == null || !def.isBankEnabled()) {
                 continue;
             }
-            double interest = pay(currencyDataOperator, balance, CurrencyBalanceEntity::getCash,
-                    CurrencyBalanceEntity::getBank, CurrencyBalanceEntity::setBank,
+            double interest = pay(currencyDataOperator, balance,
+                    playerLabel(balance.getUuid(), names.get(balance.getUuid())), balance.getCurrencyId(),
+                    CurrencyBalanceEntity::getCash, CurrencyBalanceEntity::getBank, CurrencyBalanceEntity::setBank,
                     row -> terms.creditFor(row.getBank(), def.getMaxBankBalance()));
             if (interest > 0) {
                 notify.accept(balance.getUuid(),
@@ -201,15 +211,18 @@ public class InterestService {
      * not overwritten. When the write does not apply the row is read again by id and its interest
      * worked out again from the balance now stored, at most {@link #MAX_WRITE_ATTEMPTS} times.
      *
-     * <p>A failure -- the write throws, the row is gone on the re-read (another writer removed it,
-     * UltiKits/UltiEconomy#40), or it kept changing on every attempt -- is logged, the row object keeps
-     * its old balance, and 0 comes back, so the caller tells nobody.
+     * <p>A failure -- the write throws, the re-read throws, the row is gone on the re-read (another writer
+     * removed it, UltiKits/UltiEconomy#40), or it kept changing on every attempt -- is logged, the row object keeps
+     * its old balance, and 0 comes back, so the caller tells nobody. A write that throws may have been
+     * stored; it is not repeated, and its log line says that the result is unknown.
      *
-     * @return the interest written, or 0 when nothing was credited
+     * @param player     the row's owner for the log, see {@link #playerLabel}
+     * @param currencyId the row's currency for the log, or null for the primary currency
+     * @return the interest written, or 0 when none is known to have been credited
      */
     private <T extends com.ultikits.ultitools.abstracts.data.BaseDataEntity<String>> double pay(
-            DataOperator<T> operator, T row, ToDoubleFunction<T> cash, ToDoubleFunction<T> bank,
-            ObjDoubleConsumer<T> setBank, ToDoubleFunction<T> creditFor) {
+            DataOperator<T> operator, T row, String player, String currencyId, ToDoubleFunction<T> cash,
+            ToDoubleFunction<T> bank, ObjDoubleConsumer<T> setBank, ToDoubleFunction<T> creditFor) {
         T current = row;
         for (int attempt = 1; ; attempt++) {
             double readCash = cash.applyAsDouble(current);
@@ -232,14 +245,21 @@ public class InterestService {
                 written = operator.updateIf(current, where("cash", readCash), where("bank", before));
             } catch (RuntimeException e) {
                 setBank.accept(current, before);
-                logFailure(Text.plain(String.valueOf(e.getMessage())));
+                logUnknown(player, currencyId, before, interest, e);
                 return 0;
             }
             if (written) {
                 return interest;
             }
             setBank.accept(current, before);
-            T fresh = operator.getById(current.getId());
+            T fresh;
+            try {
+                fresh = operator.getById(current.getId());
+            } catch (RuntimeException e) {
+                // The write above did not apply, so nothing was credited; the other rows are still paid.
+                logFailure(Text.plain(String.valueOf(e.getMessage())));
+                return 0;
+            }
             if (fresh == null) {
                 logFailure(Text.of(messages.key("economy.log.interest_row_gone")));
                 return 0;
@@ -254,6 +274,20 @@ public class InterestService {
 
     private void logFailure(Text reason) {
         plugin.getLogger().error(EconomyText.plain(messages, "economy.log.interest_write_failed", Arg.text("reason", reason)));
+    }
+
+    /** The name {@code /eco check} takes, with the UUID that identifies the player; the UUID alone without a name. */
+    private static String playerLabel(String uuid, String name) {
+        return name == null || name.isBlank() ? uuid : name + " (" + uuid + ")";
+    }
+
+    private void logUnknown(String player, String currencyId, double before, double interest, RuntimeException failure) {
+        String currency = currencyId != null ? currencyId : currencyManager.getPrimaryCurrencyId();
+        plugin.getLogger().error(EconomyText.plain(messages, "economy.log.interest_write_unknown",
+                Arg.string("player", String.valueOf(player)), Arg.string("currency", currency),
+                Arg.string("before", BigDecimal.valueOf(before).toPlainString()),
+                Arg.string("amount", BigDecimal.valueOf(interest).toPlainString()),
+                Arg.text("reason", Text.plain(String.valueOf(failure.getMessage())))));
     }
 
     private static WhereCondition where(String column, double value) {
