@@ -347,13 +347,14 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
             return resolving("Steve", offlinePlayer, call);
         }
 
-        private <T> T unknown(Supplier<T> call) {
-            return resolving("Nobody", null, call);
+        private <T> T resolving(String name, OfflinePlayer player, Supplier<T> call) {
+            return resolving(name, player, false, call);
         }
 
         /** Runs {@code call} on a server whose player cache answers {@code name} with {@code player}. */
-        private <T> T resolving(String name, OfflinePlayer player, Supplier<T> call) {
+        private <T> T resolving(String name, OfflinePlayer player, boolean onlineMode, Supplier<T> call) {
             try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+                bukkit.when(Bukkit::getOnlineMode).thenReturn(onlineMode);
                 bukkit.when(() -> Bukkit.getOfflinePlayerIfCached(name)).thenReturn(player);
                 T result = call.get();
                 // The lookup that may ask Mojang and block the server thread is never used.
@@ -403,18 +404,44 @@ class VaultEconomyProviderTest extends com.ultikits.plugins.economy.testsupport.
         @Test
         @DisplayName("an unknown name creates and credits nothing, and says the player was not found")
         void unknownNameIsRefused() {
-            assertThat(unknown(() -> provider.hasAccount("Nobody"))).isFalse();
-            assertThat(unknown(() -> provider.hasAccount("Nobody", "world"))).isFalse();
-            assertThat(unknown(() -> provider.createPlayerAccount("Nobody"))).isFalse();
-            assertThat(unknown(() -> provider.createPlayerAccount("Nobody", "world"))).isFalse();
-            assertThat(unknown(() -> provider.getBalance("Nobody"))).isZero();
-            assertThat(unknown(() -> provider.getBalance("Nobody", "world"))).isZero();
-            assertThat(unknown(() -> provider.has("Nobody", 0.0))).isFalse();
-            assertThat(unknown(() -> provider.has("Nobody", "world", 0.0))).isFalse();
-            for (EconomyResponse refused : List.of(unknown(() -> provider.depositPlayer("Nobody", 25.0)),
-                    unknown(() -> provider.depositPlayer("Nobody", "world", 25.0)),
-                    unknown(() -> provider.withdrawPlayer("Nobody", 25.0)),
-                    unknown(() -> provider.withdrawPlayer("Nobody", "world", 25.0)))) {
+            assertRefused("Nobody", null);
+        }
+
+        @Test
+        @DisplayName("in offline mode a name in other letter case is another player, so every method refuses it")
+        void otherLetterCaseIsRefusedInOfflineMode() {
+            // The server's lookup ignores case, so asking for "STEVE" finds Steve, whose account is his own.
+            assertRefused("STEVE", offlinePlayer);
+        }
+
+        @Test
+        @DisplayName("in offline mode a cached player whose name the server cannot tell is refused")
+        void namelessPlayerIsRefusedInOfflineMode() {
+            assertRefused("Steve", mock(OfflinePlayer.class));
+        }
+
+        @Test
+        @DisplayName("in online mode letter case does not matter, because no two accounts differ only in case")
+        void otherLetterCaseIsTheSamePlayerInOnlineMode() {
+            when(economyService.getCash(PLAYER_UUID)).thenReturn(750.0);
+
+            assertThat(resolving("STEVE", offlinePlayer, true, () -> provider.getBalance("STEVE"))).isEqualTo(750.0);
+        }
+
+        /** Every name-based method refuses {@code name}, which the server's lookup answers with {@code found}. */
+        private void assertRefused(String name, OfflinePlayer found) {
+            assertThat(resolving(name, found, () -> provider.hasAccount(name))).isFalse();
+            assertThat(resolving(name, found, () -> provider.hasAccount(name, "world"))).isFalse();
+            assertThat(resolving(name, found, () -> provider.createPlayerAccount(name))).isFalse();
+            assertThat(resolving(name, found, () -> provider.createPlayerAccount(name, "world"))).isFalse();
+            assertThat(resolving(name, found, () -> provider.getBalance(name))).isZero();
+            assertThat(resolving(name, found, () -> provider.getBalance(name, "world"))).isZero();
+            assertThat(resolving(name, found, () -> provider.has(name, 0.0))).isFalse();
+            assertThat(resolving(name, found, () -> provider.has(name, "world", 0.0))).isFalse();
+            for (EconomyResponse refused : List.of(resolving(name, found, () -> provider.depositPlayer(name, 25.0)),
+                    resolving(name, found, () -> provider.depositPlayer(name, "world", 25.0)),
+                    resolving(name, found, () -> provider.withdrawPlayer(name, 25.0)),
+                    resolving(name, found, () -> provider.withdrawPlayer(name, "world", 25.0)))) {
                 assertThat(refused.type).isEqualTo(EconomyResponse.ResponseType.FAILURE);
                 assertThat(refused.amount).isZero();
                 assertThat(refused.balance).isZero();

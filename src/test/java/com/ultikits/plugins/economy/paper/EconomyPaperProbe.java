@@ -2,6 +2,7 @@ package com.ultikits.plugins.economy.paper;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
@@ -16,13 +17,13 @@ public final class EconomyPaperProbe extends JavaPlugin {
     private static final String PLAYER_NAME = "EcoPaperFixture";
 
     // No API adds to the player cache and no real client joins this test, so call what a login calls.
-    private void rememberAsLoginDoes(UUID id) throws ReflectiveOperationException {
+    private void rememberAsLoginDoes(UUID id, String name) throws ReflectiveOperationException {
         var nameAndId = Class.forName("net.minecraft.server.players.NameAndId");
         var minecraft = getServer().getClass().getMethod("getServer").invoke(getServer());
         var services = minecraft.getClass().getMethod("services").invoke(minecraft);
         var cache = services.getClass().getMethod("nameToIdCache").invoke(services);
         Class.forName("net.minecraft.server.players.UserNameToIdResolver").getMethod("add", nameAndId)
-                .invoke(cache, nameAndId.getConstructor(UUID.class, String.class).newInstance(id, PLAYER_NAME));
+                .invoke(cache, nameAndId.getConstructor(UUID.class, String.class).newInstance(id, name));
     }
 
     @Override
@@ -52,13 +53,21 @@ public final class EconomyPaperProbe extends JavaPlugin {
             sender.sendMessage("deposit=" + credit.type + "/" + credit.balance
                     + " withdraw=" + debit.type + "/" + debit.balance);
         }
-        if (arguments.length == 1 && arguments[0].equals("cache")) {
+        if (arguments.length == 2 && arguments[0].equals("cache")) {
+            var name = arguments[1];
             try {
-                rememberAsLoginDoes(player.getUniqueId());
+                if (!name.equals(PLAYER_NAME)) {
+                    // Two players whose names differ only in letter case exist only in offline mode.
+                    var minecraft = getServer().getClass().getMethod("getServer").invoke(getServer());
+                    minecraft.getClass().getMethod("setUsesAuthentication", boolean.class).invoke(minecraft, false);
+                }
+                rememberAsLoginDoes(name.equals(PLAYER_NAME) ? player.getUniqueId()
+                        : UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)), name);
             } catch (ReflectiveOperationException exception) {
                 throw new IllegalStateException("Cannot add the fixture to the player cache", exception);
             }
-            sender.sendMessage("cached=" + (getServer().getOfflinePlayerIfCached(PLAYER_NAME) != null));
+            sender.sendMessage("cached=" + getServer().getOfflinePlayerIfCached(PLAYER_NAME).getName()
+                    + " online-mode=" + getServer().getOnlineMode());
             return true;
         }
         if (arguments.length == 2 && arguments[0].equals("vault-name")) {

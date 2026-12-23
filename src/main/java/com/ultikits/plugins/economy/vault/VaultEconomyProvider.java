@@ -78,9 +78,17 @@ public class VaultEconomyProvider implements Economy {
         return EconomyText.primaryCurrencyName(messages, config);
     }
 
-    /** The player the server already knows as {@code playerName}, without a network request; null when none. */
+    /**
+     * The player the server already knows as {@code playerName}, without a network request; null when none.
+     * The server's lookup ignores letter case. In offline mode {@code Steve} and {@code STEVE} are two players
+     * with two accounts, so there the name must match exactly.
+     */
     private static OfflinePlayer known(String playerName) {
-        return playerName == null || playerName.isBlank() ? null : Bukkit.getOfflinePlayerIfCached(playerName);
+        if (playerName == null || playerName.isBlank()) {
+            return null;
+        }
+        OfflinePlayer player = Bukkit.getOfflinePlayerIfCached(playerName);
+        return player == null || Bukkit.getOnlineMode() || playerName.equals(player.getName()) ? player : null;
     }
 
     private EconomyResponse unknownPlayer() {

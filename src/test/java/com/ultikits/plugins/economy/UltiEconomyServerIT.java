@@ -29,9 +29,16 @@ class UltiEconomyServerIT {
         // The server knows no such name until the player is in its cache, where a login puts it.
         assertThat(server.console("economypaperprobe vault-name EcoPaperFixture"))
                 .contains("account=false created=false cash=0.0 deposit=FAILURE/0.0 withdraw=FAILURE/0.0 error=Player not found");
-        assertThat(server.console("economypaperprobe cache")).contains("cached=true");
+        assertThat(server.console("economypaperprobe cache EcoPaperFixture")).contains("cached=EcoPaperFixture");
         assertThat(server.console("economypaperprobe vault-name EcoPaperFixture"))
                 .contains("account=true created=false cash=1010.0 deposit=SUCCESS/1012.5 withdraw=SUCCESS/1010.0");
+        assertThat(server.console("economypaperprobe")).contains("balance=1010.0 placeholder=1010.00");
+        // In offline mode a later player with the same letters in other case takes over the server's lookup.
+        assertThat(server.console("economypaperprobe cache ECOPAPERFIXTURE"))
+                .contains("cached=ECOPAPERFIXTURE online-mode=false");
+        assertThat(server.console("economypaperprobe vault-name EcoPaperFixture"))
+                .contains("account=false created=false cash=0.0 deposit=FAILURE/0.0 withdraw=FAILURE/0.0 error=Player not found");
+        assertThat(server.console("economypaperprobe vault-name ECOPAPERFIXTURE")).contains("created=true cash=1000.0");
         assertThat(server.console("economypaperprobe")).contains("balance=1010.0 placeholder=1010.00");
         assertThat(server.console("economypaperprobe unload"))
                 .contains("UltiTools=false Vault=true PlaceholderAPI=true economyRegistered=false placeholder=%ultieconomy_cash%");
