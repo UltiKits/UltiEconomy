@@ -137,7 +137,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   was created and not load (UltiKits/UltiEconomy#91).
 - `/note` with a full inventory no longer takes the cash without giving a note. The player keeps the cash and is asked to make
   room (UltiKits/UltiEconomy#71).
-- `/pay`, `/deposit` and `/withdraw` can now move the whole balance the player is shown. Before, they could answer
+- `/pay`, `/deposit` and `/withdraw` can now move the whole balance the player is shown, up to 100 billion. Before, they could answer
   `Insufficient balance` after purchases with decimals, because the stored balance was a tiny fraction short. Known
   limitation: `/note`, `/eco take` and payments by other plugins through Vault can still be refused in that case, as in
   4.0.0; any smaller amount works (UltiKits/UltiEconomy#120).
@@ -180,7 +180,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 全新安装可以正常启动。在较新的 UltiTools 上（7.7.1 上出现过），4.0.0 可能在 `config/currencies.yml` 创建之前就读取它，导致模块不加载
   （UltiKits/UltiEconomy#91）。
 - 背包已满时，`/note` 不再扣了现金却不给纸币。现金保留，并提示玩家腾出空间（UltiKits/UltiEconomy#71）。
-- `/pay`、`/deposit`、`/withdraw` 现在可以用光显示出来的余额。以前在带小数的消费之后，存储的余额可能差极小的尾数，因而提示余额不足。
+- `/pay`、`/deposit`、`/withdraw` 现在可以用光显示出来的余额（一千亿以内）。以前在带小数的消费之后，存储的余额可能差极小的尾数，因而提示余额不足。
   已知限制：`/note`、`/eco take` 和其他插件通过 Vault 的扣款在这种情况下仍可能被拒绝，与 4.0.0 相同；金额稍小一点即可
   （UltiKits/UltiEconomy#120）。
 - 开票或兑换纸币时数据库报错，玩家现在会收到“结果无法确认、请联系管理员”的提示，日志用一行写明玩家、金额、货币和原因。已知限制：模块不会
