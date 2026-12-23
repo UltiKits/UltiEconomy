@@ -45,6 +45,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - One right-click on a plain block now redeems one money note of a held stack. It used to redeem two, because the server
   reports such a click once for each hand.
   手持一叠纸币右键点击普通方块，一次现在只兑换一张。以前会兑换两张，因为服务器会为两只手各触发一次点击事件。
+- **JSON storage: UltiEconomy no longer starts while a balance file cannot be read.** Before, its owner could join and get a
+  second account with the starting balance. Now no file is changed and the console lists the files. Stop the server, restore
+  or repair them, and start again; the balances are back. One damaged file stops the economy for the whole server until then.
+  Second accounts created by earlier versions are not merged (UltiKits/UltiEconomy#112).
+  **JSON 存储：有余额文件无法读取时，UltiEconomy 不再启动。** 以前，文件的主人进服可能得到第二个只有初始金额的账户。现在不改动任何文件，
+  并在控制台列出这些文件。请停服，还原或修好文件后再启动，原余额都在。在此之前，一个损坏的文件会让全服经济停用。
+  旧版本已经多建的账户不会合并（UltiKits/UltiEconomy#112）。
 
 ### Notes for server owners / 服主须知
 
