@@ -41,11 +41,15 @@ To settle one: ask the player not to use notes until you are done, wait until th
 
 ## Transfer and redemption failure feedback / 转账与兑换失败提示
 
-If a `/pay` debit or after-tax credit would round, the sender sees `Invalid amount` and neither wallet changes. A failed receiver credit rolls back both wallets. If note redemption fails, the player keeps the note. Both paths report `Invalid amount` when the credit would overflow, `Operation failed` when the credit could not be made (a note whose credit ends in a database error has an unknown result, see the known limit above), and a busy message when conditional-write retries run out. An unaffordable debit still reports `Insufficient balance`. There is no compensating refund or refund-failed state (#45, #73).
+If a balance is too large to change by the amount of a `/pay`, the sender sees `Invalid amount` and neither wallet changes; `/deposit` and `/withdraw` do the same. From about 1,000,000,000,000 (one trillion), a balance with decimals can be refused for an ordinary amount too; another amount may work. A failed receiver credit rolls back both wallets. If note redemption fails, the player keeps the note. Both paths report `Invalid amount` when the credit would overflow, `Operation failed` when the credit could not be made (a note whose credit ends in a database error has an unknown result, see the known limit above), and a busy message when conditional-write retries run out. An unaffordable debit still reports `Insufficient balance`. There is no compensating refund or refund-failed state (#45, #73).
+
+**Known limit: spending the whole balance (UltiKits/UltiEconomy#120).** After purchases with decimals, the stored balance can be a tiny fraction below the amount shown. `/pay`, `/deposit` and `/withdraw` still accept the whole amount shown for balances below 100,000,000,000 (100 billion); above that, the whole balance can be refused with `Invalid amount`, and one cent less works. `/note`, `/eco take`, `/eco treasury withdraw` and payments by other plugins through Vault can refuse it as insufficient. No money is lost, and any smaller amount works.
 
 These replies do not redefine the transaction limits above: tax collection is separate, independent Vault calls are not atomic transfers, and a JDBC commit acknowledgement failure can leave both wallets committed despite an error. Operators should check both balances and database transaction/audit records before retrying an uncertain commit; do not blindly repeat the payment or apply a manual refund.
 
-如果 `/pay` 的扣款或税后入账需要舍入，付款方会看到“无效的金额”，双方余额均保持不变。接收方入账失败时，双方钱包都会回滚。纸币兑换失败时，玩家保留纸币。两种操作在入账金额导致余额溢出时均提示“无效的金额”，无法入账时提示“操作失败”（兑换纸币时数据库报错属于结果未知，见上文已知限制），条件写入重试耗尽时提示余额正在被修改，请稍后再试。付款方余额确实不足时仍提示“余额不足”。不再执行补偿退款，也没有退款失败状态（#45、#73）。
+如果余额大到无法按 `/pay` 的金额增减，付款方会看到“无效的金额”，双方余额均保持不变；`/deposit` 和 `/withdraw` 同理。余额约达 1,000,000,000,000（一万亿）以上且带小数时，普通金额也可能被拒绝，换一个金额可能可以。接收方入账失败时，双方钱包都会回滚。纸币兑换失败时，玩家保留纸币。两种操作在入账金额导致余额溢出时均提示“无效的金额”，无法入账时提示“操作失败”（兑换纸币时数据库报错属于结果未知，见上文已知限制），条件写入重试耗尽时提示余额正在被修改，请稍后再试。付款方余额确实不足时仍提示“余额不足”。不再执行补偿退款，也没有退款失败状态（#45、#73）。
+
+**已知限制：用光全部余额（UltiKits/UltiEconomy#120）。** 在带小数的消费之后，存储的余额可能比显示的金额少极小的尾数。余额低于 100,000,000,000（一千亿）时，`/pay`、`/deposit`、`/withdraw` 仍接受显示出来的全部金额；超过时可能提示“无效的金额”，少一分即可。`/note`、`/eco take`、`/eco treasury withdraw` 和其他插件通过 Vault 的扣款可能提示余额不足。钱不会丢失，金额稍小一点即可。
 
 这些提示不改变上文的事务限制：国库税款另行入账，独立的 Vault 调用不构成原子转账，JDBC 提交确认失败时双方钱包仍可能已提交。提交结果未知时，管理员应结合数据库事务或审计记录核对双方余额，再决定是否重试；不要盲目重付或人工退款。
 
@@ -91,7 +95,7 @@ tax:
 wealth-tax:
   enabled: false                # Collect the wealth tax / 收取财富税
   interval: 86400               # Seconds between collections, 60 or more / 两次收税的间隔（秒），不小于 60
-  inactive-days: 7              # Not online for this many days: not taxed; -1 = tax everyone / 超过这么多天没上线则暂停收税；-1 为所有人都收
+  inactive-days: 7              # Not online for this many days: not taxed; -1 = tax everyone, also exempt players not seen since the tax was turned on / 超过这么多天没上线则暂停收税；-1 为所有人都收，包括开启后还没上过线的免税玩家
   exempt-permission: ultieconomy.wealthtax.exempt  # Not taxed / 免税权限
   brackets:                     # Each rate applies only to the part above its amount / 每档税率只对超过该档金额的部分收取
     - above: 10000
@@ -107,7 +111,7 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 - **Amount.** With the default brackets a player with 200,000 pays 2,900 per collection: 1% of the 90,000 between 10,000 and 100,000, and 2% of the 100,000 above. Cash is taken first, then bank, and everything goes into the treasury (`/eco treasury`).
 - **The rate is per collection, not per day.** If you shorten `interval`, lower the rates too: `interval: 3600` with the default brackets takes the tax 24 times a day.
 - **What counts.** Only the primary currency's cash plus bank. Other currencies do not count, and neither do money notes: a player who keeps wealth in paper risks losing it instead of paying tax.
-- **Who pays.** Every player who was online in the last `inactive-days` days, online or not at that moment. Others are not taxed, and nothing is collected later for the time they were away. When you first turn the tax on, players are counted from the first time they are seen with it on.
+- **Who pays.** Every player who was online in the last `inactive-days` days, online or not at that moment. Others are not taxed, and nothing is collected later for the time they were away. When you first turn the tax on, players are counted from the first time they are seen with it on: someone who was last online before that is not taxed until they return, unless `inactive-days` is `-1`. With `-1`, exempt players and operators who have not been online since then are taxed too, until they come online once.
 - **Exemption.** Give a player `ultieconomy.wealthtax.exempt`; operators have it by default. This is not the transfer tax's `ultieconomy.tax.exempt`. For a player who is offline, the permission as it was when they were last online with the tax running applies: nothing is recorded while the tax is off, so after you turn it on again, a player who got the permission in between is taxed until they come online once.
 - **Restarts and several servers.** The time of the last collection is kept in the database. A restart neither repeats nor postpones a collection, and intervals missed while the server was down are collected once. Servers sharing a database collect once between them; keep `wealth-tax` the same on all of them.
 - **Mistakes in the settings.** If a bracket, `interval`, `inactive-days` or `exempt-permission` cannot be used, nothing is collected and the console names the setting. `interval` and `inactive-days` are whole numbers: `7d` is not read as seven days. Entries under `brackets` go from low to high.
@@ -119,7 +123,7 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 - **金额。** 按默认分档，有 200,000 的玩家每次交 2,900：10,000 到 100,000 之间的 90,000 收 1%，超过 100,000 的 100,000 收 2%。先扣现金，再扣银行，全部存入国库（`/eco treasury`）。
 - **税率按每次收税计，不是按天计。** 缩短 `interval` 时请同时调低税率：`interval: 3600` 配默认分档，等于一天收 24 次。
 - **计税范围。** 只算主货币的现金加银行存款。其他货币不算，纸币也不算：把财富换成纸币的玩家不用交税，但要自己承担丢失的风险。
-- **向谁收。** 最近 `inactive-days` 天内上过线的玩家都收，收税时不必在线。其余玩家暂停收税，回来后也不补收。首次开启时，从开启后第一次见到该玩家算起。
+- **向谁收。** 最近 `inactive-days` 天内上过线的玩家都收，收税时不必在线。其余玩家暂停收税，回来后也不补收。首次开启时，从开启后第一次见到该玩家算起：开启前上过线、之后没有回来的玩家，在再次上线之前不收税，除非 `inactive-days` 为 `-1`。设为 `-1` 时，开启后还没上过线的免税玩家和 OP 也会被收税，直到上线一次。
 - **免税。** 给玩家 `ultieconomy.wealthtax.exempt` 权限；OP 默认拥有。它与转账税的 `ultieconomy.tax.exempt` 是两个权限。离线玩家按收税开启期间最后一次在线时是否拥有该权限计算：关闭期间不做记录，所以重新开启后，关闭期间才拿到权限的玩家要上线一次才会免税。
 - **重启与多台服务器。** 上次收税时间保存在数据库中。重启不会重复收税，也不会重新计时；停服期间错过的多次只收一次。共用数据库的几台服务器合起来只收一次，请让它们的 `wealth-tax` 设置保持一致。
 - **设置写错。** 分档、`interval`、`inactive-days` 或 `exempt-permission` 无法使用时不收税，控制台会指出是哪一项。`interval` 和 `inactive-days` 只能写整数，`7d` 不会当作七天。`brackets` 里的各项须从低到高排列。
@@ -148,7 +152,7 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 
 Do not change which currency is `primary` in `config/currencies.yml` (`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`) once players have accounts. The accounts keep the old currency's amounts, so UltiEconomy refuses to start, without changing any balance, until the previous primary currency is set again.
 
-An older database may not show which currency its accounts are in, mainly when upgrading directly from 2.0.0, or when a currency is added in the same restart that first installs this version. UltiEconomy then does not start and says so in the console. If the primary currency has never been changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart. If it was changed, set the previous one back instead, without that line; if UltiEconomy then still asks for the line, add it with the previous one's id. Declaring the wrong currency mixes balances that cannot be separated again. The line is read only once and can then be removed.
+An older database may not show which currency its accounts are in, mainly when upgrading directly from 2.0.0, when some of 2.0.0's second wallets could not be merged on 3.0.0 or 4.0.0 (the log of the latest start then says `N player(s) left unmerged` with N above 0), or when a currency is added in the same restart that first installs this version. UltiEconomy then does not start and says so in the console. If the primary currency has never been changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart. If it was changed, set the previous one back instead, without that line; if UltiEconomy then still asks for the line, add it with the previous one's id. Declaring the wrong currency mixes balances that cannot be separated again. The line is read only once and can then be removed.
 
 The first start logs which currency it recorded for the accounts. Do not change the primary currency in the restart that first installs this version: if the new currency has no wallets yet, the change may not be noticed, for example when upgrading directly from 2.0.0 or when the old currency was removed from the file. The amounts stay the same, but they are recorded as the new currency, and setting the old one back is then refused. To correct a wrong record:
 
@@ -159,7 +163,7 @@ The first start logs which currency it recorded for the accounts. Do not change 
 
 已有玩家账户后，不要在 `config/currencies.yml`（`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`）中更换 `primary` 主货币。账户里存的仍是原货币的金额，因此 UltiEconomy 会拒绝启动且不改动任何余额，直到改回原来的主货币。
 
-旧数据库可能无法判断账户用的是哪种货币，主要出现在从 2.0.0 直接升级时，或在首次安装本版本的同一次重启里新增货币时；此时 UltiEconomy 不启动，并在控制台说明。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启。更换过的，请改回原来的主货币，不要加这一行；改回后仍要求加入时，再用原货币的 ID 加入。声明错误会把余额混在一起且无法再分开。该行只读取一次，之后可以删除。
+旧数据库可能无法判断账户用的是哪种货币，主要出现在从 2.0.0 直接升级时、2.0.0 的第二钱包在 3.0.0 或 4.0.0 上没有全部合并时（最近一次启动日志写着“N 位玩家未合并”且 N 大于 0），或在首次安装本版本的同一次重启里新增货币时；此时 UltiEconomy 不启动，并在控制台说明。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启。更换过的，请改回原来的主货币，不要加这一行；改回后仍要求加入时，再用原货币的 ID 加入。声明错误会把余额混在一起且无法再分开。该行只读取一次，之后可以删除。
 
 首次启动会在日志中写明为账户记录了哪种货币。不要在首次安装本版本的那次重启里更换主货币：如果新货币还没有钱包记录，可能检测不到更换，例如从 2.0.0 直接升级，或旧货币已从文件中删除。金额不变，但会被记为新货币，之后改回旧货币会被拒绝。更正错误记录的步骤：
 
@@ -172,11 +176,31 @@ The first start logs which currency it recorded for the accounts. Do not change 
 
 With `datasource.type: json`, every balance is a file in `plugins/UltiTools/data/UltiTools-Economy/`, in the folder `economy_accounts` (primary currency) or `currency_balances` (other currencies). If any of these files cannot be read when the server starts, UltiEconomy does not start and changes no file. **One damaged file therefore stops the economy for the whole server**: a player whose file is damaged would otherwise look like a new player and get the starting balance.
 
-The console lists the files. Stop the server, restore them from a backup or repair them, and start again. `/ul reload` is not enough. Move a file out of its folder only if you are sure its balance is no longer wanted; its owner then gets the starting balance at the next join. Do not keep copies ending in `.json` in these folders: when a file's name does not match the id inside it, the framework stops the module first, with its own error `ULTI-3007` naming that file. Move the copy out and start again. SQLite and MySQL are not affected. Second accounts created by earlier versions are not merged.
+The console lists the files. Stop the server, restore them from a backup or repair them, and start again. `/ul reload` is not enough. Move a file out of its folder only if you are sure its balance is no longer wanted; its owner then gets the starting balance at the next join. Do not keep copies ending in `.json` in these folders: when a file's name does not match the id inside it, the framework stops the module first, with its own error `ULTI-3007` naming that file. Move the copy out and start again. SQLite and MySQL are not affected. Second accounts created by earlier versions are not merged. The treasury (folder `economy_treasury`) is not checked: if a treasury file created by 2.0.0 is damaged, the treasury starts again from zero for that currency (UltiKits/UltiEconomy#116).
 
 使用 `datasource.type: json` 时，每份余额是 `plugins/UltiTools/data/UltiTools-Economy/` 下的一个文件，主货币在 `economy_accounts` 文件夹，其他货币在 `currency_balances` 文件夹。服务器启动时只要有一个文件无法读取，UltiEconomy 就不启动，也不改动任何文件。**因此一个损坏的文件会让全服经济停用**：否则文件损坏的玩家会被当成新玩家，重新得到初始金额。
 
-控制台会列出这些文件。请停服，从备份还原或修好它们，再启动；只用 `/ul reload` 不行。只有确定不要其中的余额时，才把文件移出所在文件夹，文件的主人下次进服会得到初始金额。不要在这些文件夹里存放以 `.json` 结尾的副本：文件名与文件内的 id 不一致时，框架会先报错 `ULTI-3007` 并写明该文件，模块同样不启动；把副本移走后再启动即可。SQLite 和 MySQL 不受影响。旧版本已经多建的账户不会合并。
+控制台会列出这些文件。请停服，从备份还原或修好它们，再启动；只用 `/ul reload` 不行。只有确定不要其中的余额时，才把文件移出所在文件夹，文件的主人下次进服会得到初始金额。不要在这些文件夹里存放以 `.json` 结尾的副本：文件名与文件内的 id 不一致时，框架会先报错 `ULTI-3007` 并写明该文件，模块同样不启动；把副本移走后再启动即可。SQLite 和 MySQL 不受影响。旧版本已经多建的账户不会合并。国库（`economy_treasury` 文件夹）不在检查范围内：由 2.0.0 创建的国库文件损坏时，该货币的国库会从 0 重新记起（UltiKits/UltiEconomy#116）。
+
+## Upgrading To 5.0.0 / 升级到 5.0.0
+
+1. Stop the server and back up the economy database (or JSON data), `plugins/UltiTools/`, and player and world data from the same moment. Update UltiTools-API to 7.8.0 or later, then replace this module's JAR.
+2. If several servers share one MySQL database, stop and update all of them together. If you cannot, keep the wealth tax off and `config/currencies.yml` unchanged until all run 5.0.0.
+3. On JSON storage, move copies ending in `.json` out of the data folders first.
+4. Do not change the primary currency in this restart. If this server ever ran 2.0.0, also when it now runs 3.0.0 or 4.0.0, it may not start until you add `account-currency`. No balance changes. Who needs it and how to check: [Changing The Primary Currency](#changing-the-primary-currency--更换主货币).
+5. From a version before 4.0.0, also read the upgrade notes of every version in between in the [changelog](CHANGELOG.md).
+6. The wealth tax stays off until you turn it on.
+
+4.0.0 can still read balances, the treasury and money notes afterwards, but collects no wealth tax. On JSON storage it also starts with an unreadable balance file, whose owner can then get a second account with the starting balance. To undo collected tax or return to an older UltiTools as well, restore the whole backup, including player and world data. The [5.0.0 changelog](CHANGELOG.md) has the details, including the new SQLite and MySQL defaults.
+
+1. 停服，在同一时间点备份经济数据库（或 JSON 数据）、`plugins/UltiTools/` 以及玩家和世界数据。先把 UltiTools-API 更新到 7.8.0 或更高版本，再替换本模块的 JAR。
+2. 多台服务器共用一个 MySQL 数据库时，请全部停服、一起更新。做不到时，在全部升到 5.0.0 之前请关闭财富税，也不要改动 `config/currencies.yml`。
+3. 使用 JSON 存储时，先把数据文件夹中以 `.json` 结尾的副本移走。
+4. 不要在这次重启里更换主货币。服务器曾运行过 2.0.0 的，即使现在是 3.0.0 或 4.0.0，也可能要加入 `account-currency` 才能启动；余额不会改动。哪些服务器需要、怎么查看，见[更换主货币](#changing-the-primary-currency--更换主货币)。
+5. 从 4.0.0 之前的版本升级时，请把[更新日志](CHANGELOG.md)中间各版本的升级说明都读一遍。
+6. 财富税在你开启之前保持关闭。
+
+升级后，4.0.0 仍能读取余额、国库和纸币，但不收财富税。使用 JSON 存储时，它遇到无法读取的余额文件也会照常启动，文件的主人可能得到第二个只有初始金额的账户。若要撤销已收的税，或同时退回旧版 UltiTools，请还原整份备份，包括玩家和世界数据。详情见 [5.0.0 更新日志](CHANGELOG.md)，其中包括 SQLite 和 MySQL 的新默认值。
 
 ## Upgrading From 3.x / 从 3.x 升级
 
@@ -188,6 +212,14 @@ The console lists the files. Stop the server, restore them from a backup or repa
 Rollback requires stopping the server and restoring the matched pre-upgrade JARs, config and data backups. Older servers cannot read item data saved after this upgrade; do not downgrade in place using upgraded player or world data.
 
 升级前停服，备份旧 JAR、`plugins/UltiTools/`、经济数据库和玩家／世界数据。按所装 UltiTools-API 的要求升级服务器，升级后核对 Vault 提供方与已有余额。自定义 `lang/` 文案按对照表迁到 `messages/<locale>.yml` 并改为 MiniMessage；旧文件不会自动导入。回滚时停服恢复同一时间点的备份，不使用新版写过的物品数据。
+
+## Version History / 版本历史
+
+- **5.0.0** - Requires UltiTools-API 7.8.0. Optional wealth tax; safer primary-currency changes, money notes, transfers and Vault payments / 需要 UltiTools-API 7.8.0。新增可选的财富税；更换主货币、纸币、转账和 Vault 付款更安全
+- **4.0.0** - Requires UltiTools-API 7.1.0. Messages in each player's language / 需要 UltiTools-API 7.1.0。消息按玩家语言显示
+- **3.0.0** - One wallet for the primary currency; interest and `tax.enabled` take effect / 主货币只有一个钱包；利息和 `tax.enabled` 开始生效
+
+See [CHANGELOG.md](CHANGELOG.md) for everything. / 完整内容见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## UltiTools-API Features Used
 
