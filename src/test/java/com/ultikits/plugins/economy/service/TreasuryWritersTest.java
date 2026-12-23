@@ -90,7 +90,7 @@ class TreasuryWritersTest extends LiveEconomy {
         economy.getOrCreateAccount(from, "From");
         economy.getOrCreateAccount(to, "To");
         assertThat(economy.setCash(from, 9000)).isTrue();
-        assertThat(economy.setCash(to, 0)).isTrue();
+        assertThat(economy.setCash(to, 500)).isTrue();
         var now = new java.util.concurrent.atomic.AtomicLong(1_800_000_000_000L);
         wealthTax.clock = now::get;
         var terms = com.ultikits.plugins.economy.config.WealthTaxTerms.from(config);
@@ -110,7 +110,7 @@ class TreasuryWritersTest extends LiveEconomy {
                 Thread.sleep(2);
                 if (economy.getCash(from) < 200) {
                     assertThat(economy.setCash(from, 9000)).isTrue();
-                    assertThat(economy.setCash(to, 0)).isTrue();
+                    assertThat(economy.setCash(to, 500)).isTrue();
                 }
             }
             collection.get();
