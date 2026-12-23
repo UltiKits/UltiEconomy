@@ -100,9 +100,9 @@ tax:
 
 ## Changing The Primary Currency / 更换主货币
 
-Do not change which currency is `primary` in `config/currencies.yml` once players have accounts. The accounts keep the old currency's amounts, so UltiEconomy refuses to start, without changing any balance, until the previous primary currency is set again.
+Do not change which currency is `primary` in `config/currencies.yml` (`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`) once players have accounts. The accounts keep the old currency's amounts, so UltiEconomy refuses to start, without changing any balance, until the previous primary currency is set again.
 
-An older database may not show which currency its accounts are in, mainly when upgrading directly from 2.0.0, or when a currency is added in the same restart that first installs this version. UltiEconomy then does not start and says so in the console. If the primary currency has never been changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart. If it was changed, set the previous one back instead: declaring the wrong currency mixes balances that cannot be separated again. The line is read only once and can then be removed.
+An older database may not show which currency its accounts are in, mainly when upgrading directly from 2.0.0, or when a currency is added in the same restart that first installs this version. UltiEconomy then does not start and says so in the console. If the primary currency has never been changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart. If it was changed, set the previous one back instead, without that line; if UltiEconomy then still asks for the line, add it with the previous one's id. Declaring the wrong currency mixes balances that cannot be separated again. The line is read only once and can then be removed.
 
 The first start logs which currency it recorded for the accounts. Do not change the primary currency in the restart that first installs this version: if the new currency has no wallets yet, the change may not be noticed, for example when upgrading directly from 2.0.0 or when the old currency was removed from the file. The amounts stay the same, but they are recorded as the new currency, and setting the old one back is then refused. To correct a wrong record:
 
@@ -111,9 +111,9 @@ The first start logs which currency it recorded for the accounts. Do not change 
 3. In `config/currencies.yml`, make the currency the accounts have really always held primary again and add `account-currency: <its id>` at the top level.
 4. Start the server. Any wallets still stored for that currency are added to the accounts, as in every upgrade from 2.0.0. Do not use these steps to switch to another currency.
 
-已有玩家账户后，不要在 `config/currencies.yml` 中更换 `primary` 主货币。账户里存的仍是原货币的金额，因此 UltiEconomy 会拒绝启动且不改动任何余额，直到改回原来的主货币。
+已有玩家账户后，不要在 `config/currencies.yml`（`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`）中更换 `primary` 主货币。账户里存的仍是原货币的金额，因此 UltiEconomy 会拒绝启动且不改动任何余额，直到改回原来的主货币。
 
-旧数据库可能无法判断账户用的是哪种货币，主要出现在从 2.0.0 直接升级时，或在首次安装本版本的同一次重启里新增货币时；此时 UltiEconomy 不启动，并在控制台说明。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启。更换过的，请改回原来的主货币：声明错误会把余额混在一起且无法再分开。该行只读取一次，之后可以删除。
+旧数据库可能无法判断账户用的是哪种货币，主要出现在从 2.0.0 直接升级时，或在首次安装本版本的同一次重启里新增货币时；此时 UltiEconomy 不启动，并在控制台说明。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启。更换过的，请改回原来的主货币，不要加这一行；改回后仍要求加入时，再用原货币的 ID 加入。声明错误会把余额混在一起且无法再分开。该行只读取一次，之后可以删除。
 
 首次启动会在日志中写明为账户记录了哪种货币。不要在首次安装本版本的那次重启里更换主货币：如果新货币还没有钱包记录，可能检测不到更换，例如从 2.0.0 直接升级，或旧货币已从文件中删除。金额不变，但会被记为新货币，之后改回旧货币会被拒绝。更正错误记录的步骤：
 

@@ -60,11 +60,35 @@ economy.help.withdraw: "从银行取款"
 economy.help.withdraw_currency: "指定货币取款"
 economy.interest.received: "<green>银行利息到账: <amount>"
 economy.interest.received_currency: "<green><currency> 银行利息到账: <amount>"
-economy.log.account_currency.changed: "UltiEconomy 未启动，也未改动任何余额：此数据库中的玩家账户存的是“<recorded>”，但 config/currencies.yml 把“<currency>”设为主货币。不支持更换已有账户的主货币。请重新给“<recorded>”设置 primary: true（若已删除或改名，请以该 ID 加回），并从“<currency>”移除 primary，然后重启。只有当账户一直存的是“<currency>”、是这条记录有误时，才改为更正记录：停止所有使用此数据库的服务器，删除该记录（DELETE FROM economy_account_currency；JSON 存储则删除 economy_account_currency 文件夹中的 account-currency.json），在 config/currencies.yml 顶层加入一行 account-currency: <currency>，然后重新启动。"
-economy.log.account_currency.failed: "UltiEconomy 未启动，也未改动任何余额：无法读取或保存玩家账户所用的货币：<reason>。请修复存储问题后重启。"
+economy.log.account_currency.changed: |-
+  UltiEconomy 未启动，余额没有改动。
+  原因：已有余额是“<recorded>”，但现在的主货币是“<currency>”。玩家已有余额后，不支持更换主货币。
+  (1) 余额仍按“<recorded>”使用：编辑 plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml，
+  重新给“<recorded>”设置 primary: true（若已删除或改名，请以该 ID 加回），并从“<currency>”移除 primary，然后重启。
+  (2) 只有当余额其实一直是“<currency>”、“<recorded>”有误时：
+  停止所有使用此数据库的服务器，备份数据库，然后删除错误的记录：
+  DELETE FROM economy_account_currency;
+  （JSON 存储则改为删除 economy_account_currency 文件夹中的 account-currency.json。）
+  再让下面这一行成为上述文件顶层唯一的 account-currency（行首不要空格），然后重启：
+  account-currency: <currency>
+economy.log.account_currency.failed: |-
+  UltiEconomy 未启动，余额没有改动。
+  原因：核对已有余额是哪种货币时，无法读取或写入数据库：<reason>
+  请修复存储问题，然后重启。
 economy.log.account_currency.recorded: "此数据库现在记录：玩家账户用的是“<currency>”，即 config/currencies.yml 中的主货币。如果在本次启动前刚更换过主货币，这条记录就是错的：请停服，把原来的货币改回主货币，再按下次启动时的报错处理。"
-economy.log.account_currency.undefined: "UltiEconomy 未启动，也未改动任何余额：config/currencies.yml 中 account-currency 的值为“<declared>”，但该文件没有定义此 ID 的货币。请改正拼写；如果该货币已被删除，请将其加回，然后重启。"
-economy.log.account_currency.unknown: "UltiEconomy 未启动，也未改动任何余额：此数据库没有记录玩家账户用的是哪种货币，从已有钱包也无法判断是否为“<currency>”。如果更换过主货币，请在 config/currencies.yml 中把原来的货币改回主货币后重启。只有当“<currency>”一直是主货币时（例如从 UltiEconomy 2.0.0 升级，或刚新增了其他货币），才在 config/currencies.yml 顶层加入一行 account-currency: <currency> 后重启。"
+economy.log.account_currency.undefined: |-
+  UltiEconomy 未启动，余额没有改动。
+  原因：account-currency 的值为“<declared>”，但 plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml 中没有此 ID 的货币。
+  请在该文件中改正拼写；如果该货币已被删除，请将其加回，然后重启。
+economy.log.account_currency.unknown: |-
+  UltiEconomy 未启动，余额没有改动。
+  原因：数据库里没有记录已有余额是哪种货币，自行猜测可能会把两种货币的钱混在一起。
+  (1) 从没换过主货币，一直是“<currency>”（从 2.0.0 升级通常属于这种）：
+  在 plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml 顶层加入下面这一行（行首不要空格），然后重启：
+  account-currency: <currency>
+  (2) 换过主货币：
+  在该文件中把原来的货币改回主货币，然后重启。不要加上面这一行：加错会把余额混在一起，无法再分开。
+  如果改回后仍出现本提示，再按 (1) 处理。
 economy.log.account_update_failed: "更新账户失败: <reason>"
 economy.log.balance_update_failed: "更新余额失败: <reason>"
 economy.log.interest_row_gone: "数据库中已没有这条余额记录（本次发放读取后被其他写入方删除）"

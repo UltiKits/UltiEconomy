@@ -48,6 +48,7 @@ class AccountCurrencyTest extends LiveEconomy {
     private InMemoryDataOperator<AccountCurrencyEntity> records =
             InMemoryDataOperator.relational("economy_account_currency", AccountCurrencyEntity.class, null);
     private PluginLogger logger;
+    private String language = "en";
 
     /** {@code currencies.yml} with coins and gems, one of them primary, and optional top-level lines. */
     private static CurrencyManager primary(String id, String... topLevel) {
@@ -65,7 +66,7 @@ class AccountCurrencyTest extends LiveEconomy {
         UltiToolsPlugin plugin = mock(UltiToolsPlugin.class);
         logger = mock(PluginLogger.class);
         when(plugin.getLogger()).thenReturn(logger);
-        CatalogueText.bind(plugin, "en");
+        CatalogueText.bind(plugin, language);
         return new AccountCurrency(plugin, watched("economy_accounts", accountStore),
                 watched("currency_balances", balanceStore), recordStore, currencies,
                 EconomyText.messagesFor(plugin)).matchesPrimary();
@@ -107,7 +108,7 @@ class AccountCurrencyTest extends LiveEconomy {
         wallet("gems");
 
         assertThat(start(primary("gems"))).isFalse();
-        assertThat(error()).contains("no balance was changed", "hold 'coins'", "makes 'gems' the primary currency",
+        assertThat(error()).contains("No balance was changed", "balances are in 'coins'", "primary currency is now 'gems'",
                 "Set primary: true on 'coins' again");
         assertThat(recorded()).containsExactly("coins");
 
@@ -158,9 +159,44 @@ class AccountCurrencyTest extends LiveEconomy {
         wallet("gems");
 
         assertThat(start(primary("coins"))).isFalse();
-        assertThat(error()).contains("no balance was changed", "account-currency: coins",
-                "make the previous one primary again");
+        assertThat(error()).contains("No balance was changed", "make the original currency primary again");
         assertThat(recorded()).isEmpty();
+        assertThat(walletWrites).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "zh"})
+    @DisplayName("each refusal is one log record of short lines, and what has to be copied stands on a line of its own")
+    void refusalsAreReadable(String code) {
+        language = code;
+        String file = "plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml";
+        account();
+        wallet("coins");
+
+        assertThat(start(primary("coins"))).isFalse();
+        assertThat(error()).contains(file);
+        assertThat(error().lines()).contains("account-currency: coins").hasSize(8).allMatch(line -> line.length() <= 200);
+
+        assertThat(start(primary("coins", "account-currency: gems"))).isFalse();
+        assertThat(error()).contains(file);
+        assertThat(error().lines()).contains("DELETE FROM economy_account_currency;", "account-currency: coins")
+                .allMatch(line -> line.length() <= 200);
+
+        assertThat(start(primary("coins", "account-currency: conis"))).isFalse();
+        assertThat(error()).contains(file);
+        assertThat(error().lines()).hasSize(3).allMatch(line -> line.length() <= 200);
+    }
+
+    @Test
+    @DisplayName("a refused change to a new currency, once undone, is settled by the line the error then shows")
+    void undoneChangeIsSettledByTheDeclaration() {
+        account();
+
+        assertThat(start(primary("gems"))).isFalse();
+        assertThat(start(primary("coins"))).isFalse();
+        assertThat(error()).contains("If this message appears again after that, follow (1)").contains("account-currency: coins");
+        assertThat(start(primary("coins", "account-currency: coins"))).isTrue();
+        assertThat(recorded()).containsExactly("coins");
         assertThat(walletWrites).isEmpty();
     }
 
@@ -181,7 +217,7 @@ class AccountCurrencyTest extends LiveEconomy {
         wallet("gems");
 
         assertThat(start(primary("gems", "account-currency: coins"))).isFalse();
-        assertThat(error()).contains("hold 'coins'", "makes 'gems' the primary currency");
+        assertThat(error()).contains("balances are in 'coins'", "primary currency is now 'gems'");
         assertThat(recorded()).isEmpty();
 
         assertThat(start(primary("coins", "account-currency: ' coins '"))).isTrue();
@@ -197,7 +233,7 @@ class AccountCurrencyTest extends LiveEconomy {
 
         assertThat(start(primary("coins", "account-currency: conis"))).isFalse();
         assertThat(error()).contains("account-currency", "'conis'", "no currency with that id")
-                .doesNotContain("hold 'conis'");
+                .doesNotContain("balances are in 'conis'");
         assertThat(recorded()).isEmpty();
         assertThat(walletWrites).isEmpty();
     }
@@ -221,7 +257,7 @@ class AccountCurrencyTest extends LiveEconomy {
         });
 
         assertThat(start(accounts, balances, raced, primary("gems"))).isFalse();
-        assertThat(error()).contains("hold 'coins'");
+        assertThat(error()).contains("balances are in 'coins'");
         assertThat(recorded()).containsExactly("coins");
     }
 
@@ -235,7 +271,7 @@ class AccountCurrencyTest extends LiveEconomy {
         });
 
         assertThat(start(accounts, balances, broken, primary("coins"))).isFalse();
-        assertThat(error()).contains("disk full", "no balance was changed");
+        assertThat(error()).contains("disk full", "No balance was changed");
     }
 
     @Test
