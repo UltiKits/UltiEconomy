@@ -21,6 +21,7 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 @UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
         @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class, key = "tax.enabled", value = "true"),
@@ -66,6 +67,30 @@ class PayCommandReceiptTest {
         assertThat(economy.getCash(alice.getUniqueId(), currency)).isEqualTo(900);
         assertThat(economy.getCash(bob.getUniqueId(), currency)).isEqualTo(95);
         assertThat(treasury(currency)).isEqualTo(previousTax + 5);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"coins, '', '$804.65'", "gems, ' gems', 'G804.65'"})
+    void aStoredBalanceWithABinaryTailDoesNotBlockThePayment(String currency, String suffix,
+                                                             String formatted, ServerMock server) {
+        assertThat(economy.setCash(bob.getUniqueId(), 956.7399999999998, currency)).isTrue();
+        assertThat(server.dispatchCommand(alice, "pay " + bob.getName() + " 847" + suffix)).isTrue();
+
+        assertTransferMessages(formatted);
+        assertThat(economy.getCash(alice.getUniqueId(), currency)).isEqualTo(153);
+        assertThat(economy.getCash(bob.getUniqueId(), currency))
+                .isCloseTo(1761.39, within(1e-9));
+    }
+
+    @Test
+    void aPlayerCanPayTheWholeBalanceTheyAreShown(ServerMock server) {
+        assertThat(economy.setCash(alice.getUniqueId(), 300.4 + 0.7)).isTrue();
+        assertThat(economy.formatAmount(economy.getCash(alice.getUniqueId()))).isEqualTo("$301.10");
+        assertThat(server.dispatchCommand(alice, "pay " + bob.getName() + " 301.10")).isTrue();
+
+        assertTransferMessages("$286.04");
+        assertThat(economy.getCash(alice.getUniqueId())).isZero();
+        assertThat(economy.getCash(bob.getUniqueId())).isEqualTo(286.045);
     }
 
     @Test

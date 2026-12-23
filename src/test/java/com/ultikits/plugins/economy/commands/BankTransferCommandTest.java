@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 @UltiToolsTest(value = {VaultPresenceFixture.class, UltiEconomy.class}, config = {
         @ConfigOverride(module = UltiEconomy.class, entity = EconomyConfig.class,
@@ -56,6 +57,9 @@ class BankTransferCommandTest {
         player.setOp(true);
         player.setLocale(Locale.SIMPLIFIED_CHINESE);
         wallet = player.getUniqueId();
+        // Other tests of this class change these settings of the shared module.
+        module.getConfig(EconomyConfig.class).setMaxBankBalance(10000);
+        module.getConfig(EconomyConfig.class).setMinDeposit(100);
         economy.getOrCreateAccount(wallet, player.getName());
         assertThat(economy.setCash(wallet, 750)).isTrue();
         assertThat(economy.setBank(wallet, 750)).isTrue();
@@ -136,16 +140,51 @@ class BankTransferCommandTest {
         message("economy.error.invalid_amount");
     }
 
-    @Test
-    void reportsBankLimitForDecimalSumAboveCap(ServerMock server) {
+    @ParameterizedTest
+    @CsvSource({"deposit, coins, $500.07, 456.67, 1343.4", "deposit, gems, G500.07, 456.67, 1343.4",
+            "withdraw, coins, $500.07, 1456.81, 343.26", "withdraw, gems, G500.07, 1456.81, 343.26"})
+    void balancesWithABinaryTailCanStillBeMoved(String action, String currency, String amount,
+                                                double cash, double bank, ServerMock server) {
+        assertThat(economy.setCash(wallet, 956.7399999999998, currency)).isTrue();
+        assertThat(economy.setBank(wallet, 843.3300000000002, currency)).isTrue();
+        send(server, action + " 500.07" + (currency.equals("coins") ? "" : " gems"));
+        message("economy." + action + ".success", Arg.component("amount", Component.text(amount)));
+        var unseen = within(1e-9);
+        assertThat(economy.getCash(wallet, currency)).isCloseTo(cash, unseen);
+        assertThat(economy.getBank(wallet, currency)).isCloseTo(bank, unseen);
+    }
+
+    /** The last case is over the cap by a real, if small, amount. */
+    @ParameterizedTest
+    @CsvSource({"370.62000000000006, 629.39", "899.931, 100.07", "899.93001, 100.07"})
+    void reportsBankLimitForDecimalSumAboveCap(double bank, String amount, ServerMock server) {
         module.getConfig(EconomyConfig.class).setMaxBankBalance(1000);
-        assertThat(economy.setCash(wallet, 500)).isTrue();
-        assertThat(economy.setBank(wallet, 899.9300000000001)).isTrue();
+        assertThat(economy.setCash(wallet, 700)).isTrue();
+        assertThat(economy.setBank(wallet, bank)).isTrue();
 
-        send(server, "deposit 100.07");
+        send(server, "deposit " + amount);
 
-        balances(null, 500, 899.9300000000001);
+        balances(null, 700, bank);
         message("economy.deposit.bank_full");
+    }
+
+    /** A rounding tail in the bank balance is not money over the cap, and does not let the balance creep past it. */
+    @ParameterizedTest
+    @CsvSource({"370.62000000000006, 629.38", "899.9300000000001, 100.07"})
+    void aBankBalanceWithATailCanBeFilledExactlyToTheCap(double bank, String amount, ServerMock server) {
+        module.getConfig(EconomyConfig.class).setMaxBankBalance(1000);
+        assertThat(economy.setCash(wallet, 1000)).isTrue();
+        assertThat(economy.setBank(wallet, bank)).isTrue();
+
+        send(server, "deposit " + amount);
+
+        message("economy.deposit.success", Arg.component("amount", Component.text("$" + amount)));
+        assertThat(economy.getBank(wallet)).isCloseTo(1000, within(1e-9));
+        assertThat(economy.formatAmount(economy.getBank(wallet))).isEqualTo("$1,000.00");
+        double full = economy.getBank(wallet);
+        send(server, "deposit 100");
+        message("economy.deposit.bank_full");
+        assertThat(economy.getBank(wallet)).isEqualTo(full);
     }
 
     @Test
