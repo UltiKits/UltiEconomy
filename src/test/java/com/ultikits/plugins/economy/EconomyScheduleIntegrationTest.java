@@ -52,7 +52,7 @@ class EconomyScheduleIntegrationTest {
         time.advanceTicksFor(1, schedule);
         WorkerTicks.finish(server, () -> economy.getBank(uuid) == 1030);
         assertThat(economy.getBank(uuid)).isEqualTo(1030);
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         new MessageAssertions(messages).assertMessage(player, messages.key("economy.interest.received"),
                 Arg.string("amount", economy.formatAmount(30)));
         assertThat(economy.depositToBank(uuid, 1000)).isTrue();

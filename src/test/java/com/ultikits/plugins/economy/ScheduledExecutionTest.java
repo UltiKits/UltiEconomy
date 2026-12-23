@@ -8,7 +8,7 @@ import com.ultikits.plugins.economy.service.*;
 import com.ultikits.plugins.economy.service.LeaderboardService.LeaderboardEntry;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
-import com.ultikits.ultitools.context.SimpleContainer;
+import com.ultikits.ultitools.context.BeanRegistry;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.Scheduler;
@@ -68,7 +68,7 @@ class ScheduledExecutionTest {
             events.add(new Event("write " + written));
             return written;
         });
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var output = mock(Messages.class, org.mockito.AdditionalAnswers.delegatesTo(messages));
         doAnswer(call -> {
             events.add(new Event("send " + economy.getBank(id)));
@@ -114,8 +114,8 @@ class ScheduledExecutionTest {
         var plugin = mock(UltiEconomy.class);
         var scheduler = mock(Scheduler.class);
         var worker = mock(TaskContext.class);
-        when(plugin.getContext()).thenReturn(mock(SimpleContainer.class));
-        when(plugin.getContext().getBean(Scheduler.class)).thenReturn(scheduler);
+        when(plugin.getBeanRegistry()).thenReturn(mock(BeanRegistry.class));
+        when(plugin.getBeanRegistry().getBean(Scheduler.class)).thenReturn(scheduler);
         when(scheduler.async()).thenReturn(worker);
         var currencies = mock(CurrencyManager.class);
         when(plugin.getCurrencyManager()).thenReturn(currencies);

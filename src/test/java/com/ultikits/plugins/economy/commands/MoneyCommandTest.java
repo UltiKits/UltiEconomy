@@ -40,7 +40,7 @@ class MoneyCommandTest {
 
     @BeforeEach
     void setUp(ServerMock server) {
-        messages = module.getContext().getBean(Messages.class);
+        messages = module.getBeanRegistry().getBean(Messages.class);
         player = server.addPlayer();
         player.setLocale(Locale.SIMPLIFIED_CHINESE);
         player.setOp(true);

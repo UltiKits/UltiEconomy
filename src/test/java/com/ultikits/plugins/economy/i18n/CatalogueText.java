@@ -4,7 +4,7 @@ import com.ultikits.plugins.economy.UltiEconomy;
 import com.ultikits.plugins.economy.i18n.UltiEconomyLanguageCatalogueTest.Catalogue;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.context.SimpleContainer;
+import com.ultikits.ultitools.context.BeanRegistry;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -54,11 +54,11 @@ public final class CatalogueText {
         UltiTools.getInstance().getConfig().set("fallback-language", code);
         var messages = UltiEconomy.getPluginManager().getPluginList().stream()
                 .filter(UltiEconomy.class::isInstance).findFirst().orElseThrow()
-                .getContext().getBean(Messages.class);
-        var context = stub.getContext();
+                .getBeanRegistry().getBean(Messages.class);
+        var context = stub.getBeanRegistry();
         if (context == null) {
-            context = mock(SimpleContainer.class);
-            lenient().when(stub.getContext()).thenReturn(context);
+            context = mock(BeanRegistry.class);
+            lenient().when(stub.getBeanRegistry()).thenReturn(context);
         }
         lenient().when(context.getBean(Messages.class)).thenReturn(messages);
         if (stub instanceof UltiEconomy) {

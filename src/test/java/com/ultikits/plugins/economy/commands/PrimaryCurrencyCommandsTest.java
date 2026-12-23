@@ -30,7 +30,7 @@ class PrimaryCurrencyCommandsTest {
     void setUp(ServerMock server) throws Exception {
         player = server.addPlayer();
         player.setOp(true);
-        messages = module.getContext().getBean(Messages.class);
+        messages = module.getBeanRegistry().getBean(Messages.class);
         var uuid = player.getUniqueId();
         assertThat(economy.setCash(uuid, 700)).isTrue();
         assertThat(economy.setBank(uuid, 300)).isTrue();

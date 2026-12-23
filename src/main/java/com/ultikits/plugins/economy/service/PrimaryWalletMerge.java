@@ -45,9 +45,11 @@ import java.util.function.Function;
  *       finds a player's marking interrupted finishes it first).</li>
  * </ol>
  * The credit writes absolute values computed from the marker, not an increment, so repeating it
- * changes nothing; a start first settles any marker an earlier start left. Every step is made durable
- * before the next one starts: on SQLite and MySQL each write is its own auto-committed statement,
- * durable when it returns; on the JSON backend, whose writes reach disk only when its cache is
+ * changes nothing; a start first settles any marker an earlier start left. No step can survive a crash
+ * without the steps before it: on SQLite and MySQL each write is its own auto-committed statement, and
+ * both wallet tables are in one database. A power loss can take the last SQLite commits
+ * ({@code sqlite.synchronous: NORMAL}, the default since UltiTools 7.8.0), but only from the end, never
+ * one without those after it. On the JSON backend, whose writes reach disk only when its cache is
  * flushed, this class flushes the markers before any credit and the credits before any removal. So
  * whatever point a crash interrupts, the next start ends with the same balances -- never more, never
  * less. (A crash while the JSON backend is rewriting one record's file can still leave that file

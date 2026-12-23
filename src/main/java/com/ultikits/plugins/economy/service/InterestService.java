@@ -89,7 +89,7 @@ public class InterestService {
         if (!config.isInterestEnabled()) {
             return;
         }
-        Scheduler scheduler = plugin.getContext().getBean(Scheduler.class);
+        Scheduler scheduler = plugin.getBeanRegistry().getBean(Scheduler.class);
         var global = scheduler.global();
         var terms = terms();
         var online = Bukkit.getOnlinePlayers().stream()

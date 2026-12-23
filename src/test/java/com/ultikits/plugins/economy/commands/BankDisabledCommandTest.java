@@ -33,7 +33,7 @@ class BankDisabledCommandTest {
         }
         var uuid = player.getUniqueId();
         var account = economy.getOrCreateAccount(uuid, player.getName());
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
 
         for (String command : new String[]{"bank", "deposit 100", "withdraw 100"}) {
             assertThat(server.dispatchCommand(player, command)).isTrue();
