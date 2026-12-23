@@ -26,10 +26,10 @@ class UltiEconomyServerIT {
         assertThat(server.console("economypaperprobe")).contains("balance=1010.0 placeholder=1010.00");
         assertThat(server.console("economypaperprobe vault-write"))
                 .contains("deposit=SUCCESS/1012.5 withdraw=SUCCESS/1010.0", "balance=1010.0 placeholder=1010.00");
-        // The server knows no such name yet; naming the player to the whitelist puts it in the player cache.
+        // The server knows no such name until the player is in its cache, where a login puts it.
         assertThat(server.console("economypaperprobe vault-name EcoPaperFixture"))
                 .contains("account=false created=false cash=0.0 deposit=FAILURE/0.0 withdraw=FAILURE/0.0 error=Player not found");
-        server.console("whitelist add EcoPaperFixture");
+        assertThat(server.console("economypaperprobe cache")).contains("cached=true");
         assertThat(server.console("economypaperprobe vault-name EcoPaperFixture"))
                 .contains("account=true created=false cash=1010.0 deposit=SUCCESS/1012.5 withdraw=SUCCESS/1010.0");
         assertThat(server.console("economypaperprobe")).contains("balance=1010.0 placeholder=1010.00");

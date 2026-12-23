@@ -95,16 +95,14 @@ public final class AccountCurrency {
     }
 
     private boolean safeToAssume(String primary) {
-        if (accounts.getAll().isEmpty()) {
-            return true;
-        }
         Set<String> stored = new HashSet<>();
         for (CurrencyBalanceEntity row : balances.getAll()) {
             stored.add(row.getCurrencyId());
         }
         for (CurrencyDefinition currency : currencies.getAllCurrencies()) {
             if (currency.getId().equals(primary) == stored.contains(currency.getId())) {
-                return false;
+                // Read only here: one unreadable account row (UltiKits/UltiEconomy#73) makes this throw.
+                return accounts.getAll().isEmpty();
             }
         }
         return true;

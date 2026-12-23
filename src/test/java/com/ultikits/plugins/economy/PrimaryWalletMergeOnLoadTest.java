@@ -161,6 +161,7 @@ class PrimaryWalletMergeOnLoadTest extends com.ultikits.plugins.economy.testsupp
     @Test
     @DisplayName("a merge that cannot finish refuses the module and registers nothing")
     void failedMergeRefusesTheModule() {
+        recordCoins();
         InMemoryDataOperator<PlayerAccountEntity> accounts =
                 InMemoryDataOperator.relational("economy_accounts", PlayerAccountEntity.class, null);
         @SuppressWarnings("unchecked")

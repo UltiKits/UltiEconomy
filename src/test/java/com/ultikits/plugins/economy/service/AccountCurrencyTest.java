@@ -138,6 +138,19 @@ class AccountCurrencyTest extends LiveEconomy {
     }
 
     @Test
+    @DisplayName("an account row that cannot be read (#73) does not stop a database whose wallets settle the question")
+    void unreadableAccountDoesNotMatterWhenWalletsSettleIt() {
+        account();
+        wallet("gems");
+        DataOperator<PlayerAccountEntity> unreadable = new SteppedOperator<>("accounts", accounts, call -> {
+            throw new IllegalArgumentException("Infinity is not a valid double value");
+        });
+
+        assertThat(start(unreadable, balances, records, primary("coins"))).isTrue();
+        assertThat(recorded()).containsExactly("coins");
+    }
+
+    @Test
     @DisplayName("an older database with wallets in the primary currency is refused, unrecorded: a 2.0.0 store and a changed primary look the same")
     void walletsInThePrimaryCurrencyAreRefused() {
         account();
