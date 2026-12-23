@@ -88,6 +88,42 @@ public final class ConfigRanges {
             warn(config, logger, messages, "tax.transaction-tax.rate", taxRate,
                     Text.of(messages.key("economy.warn.range_transaction_tax_rate")), EconomyConfig.DEFAULT_TRANSACTION_TAX_RATE);
         }
+        enforceWealthTax(config, logger, messages);
+    }
+
+    /** These settings have no fallback, see {@link WealthTaxTerms}: the tax is not collected until they are corrected. */
+    private static void enforceWealthTax(EconomyConfig config, PluginLogger logger, Messages messages) {
+        Object interval = config.getWealthTaxInterval();
+        if (WealthTaxTerms.interval(interval) == null) {
+            warnWealthTax(config, logger, messages, "interval", String.valueOf(interval),
+                    Text.of(messages.key("economy.warn.range_wealth_tax_interval")));
+        }
+        Object days = config.getWealthTaxInactiveDays();
+        if (WealthTaxTerms.inactiveDays(days) == null) {
+            warnWealthTax(config, logger, messages, "inactive-days", String.valueOf(days),
+                    Text.of(messages.key("economy.warn.range_wealth_tax_inactive_days")));
+        }
+        if (!(config.getWealthTaxExemptPermission() instanceof String)) {
+            warnWealthTax(config, logger, messages, "exempt-permission", String.valueOf(config.getWealthTaxExemptPermission()),
+                    Text.of(messages.key("economy.warn.range_wealth_tax_exempt_permission")));
+        }
+        String bracket = WealthTaxTerms.unusableBracket(config.getWealthTaxBrackets());
+        if (bracket != null) {
+            warnWealthTax(config, logger, messages, "brackets", bracket,
+                    Text.of(messages.key("economy.warn.range_wealth_tax_brackets")));
+        }
+        if (config.isWealthTaxEnabled() && !config.isTaxEnabled()) {
+            logger.warn(EconomyText.plain(messages, "economy.warn.wealth_tax_master_off",
+                    Arg.string("file", String.valueOf(config.getConfigFilePath())), Arg.string("module", RUNTIME_NAME)));
+        }
+    }
+
+    private static void warnWealthTax(EconomyConfig config, PluginLogger logger, Messages messages, String key,
+                                      String written, Text range) {
+        logger.warn(EconomyText.plain(messages, "economy.warn.wealth_tax_unusable",
+                Arg.string("setting", "wealth-tax." + key), Arg.string("file", String.valueOf(config.getConfigFilePath())),
+                Arg.string("value", written), Arg.text("range", range),
+                Arg.string("module", RUNTIME_NAME)));
     }
 
     private static void warn(EconomyConfig config, PluginLogger logger, Messages messages, String key,

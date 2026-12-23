@@ -7,7 +7,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Wealth tax, off by default** (UltiKits/UltiEconomy#38). Once a day, or at the interval you set, it takes part of each
+  player's primary-currency cash plus bank and puts it into the treasury. By default nothing is taken from the first 10,000,
+  1% from the part up to 100,000 and 2% from the part above. Cash is taken first, then bank. Players who were online in the
+  last 7 days are taxed whether or not they are online at that moment. Players with `ultieconomy.wealthtax.exempt` are not
+  taxed. The player sees the amount in chat, or at the next login. Set `wealth-tax.enabled: true` in `config/config.yml` to
+  turn it on; `tax.enabled` must be `true` too. Money notes and other currencies are not taxed.
+  **财富税，默认关闭**（UltiKits/UltiEconomy#38）。每天一次（间隔可改），按玩家主货币的现金加银行存款收取一部分，存入国库。默认 1 万以内
+  不收，1 万到 10 万的部分收 1%，10 万以上的部分收 2%。先扣现金，再扣银行。最近 7 天内上过线的玩家都会被收，收税时不必在线。拥有
+  `ultieconomy.wealthtax.exempt` 权限的玩家免税。玩家会在聊天栏看到扣款金额，不在线的下次登录时看到。在 `config/config.yml` 中设置
+  `wealth-tax.enabled: true` 即可开启，`tax.enabled` 也须为 `true`。纸币和其他货币不计税。
+
 ### Changed
+
+- `tax.enabled: false` now switches off the wealth tax as well as the transaction tax.
+  `tax.enabled: false` 现在同时关闭交易税和财富税。
 
 - **Requires UltiTools-API 7.8.0 or later** (`api-version: 780`, raised from `710`). An older framework refuses to load
   this module, so its commands and Vault economy are unavailable until UltiTools is updated. Stop the server, back up,

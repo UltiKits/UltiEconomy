@@ -5,9 +5,11 @@ import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
+import com.ultikits.plugins.economy.entity.WealthTaxStateEntity;
 import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.service.CurrencyManager;
 import com.ultikits.plugins.economy.service.EconomyService;
+import com.ultikits.plugins.economy.service.WealthTaxService;
 import com.ultikits.plugins.economy.testsupport.LiveEconomy;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
@@ -20,6 +22,7 @@ import com.ultikits.ultitools.interfaces.impl.data.sqlite.SQLiteDataOperator;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import com.ultikits.ultitools.manager.DataScope;
 import com.ultikits.ultitools.manager.DataStoreManager;
+import com.ultikits.ultitools.text.Messages;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -134,6 +137,28 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
                 .doesNotContain("merge.json");
         closeServer();
         assertThat(files()).isEqualTo(before);
+    }
+
+    /** The framework creates every service before {@code registerSelf()}, and starts its schedule only after it. */
+    @Test
+    @DisplayName("the wealth tax, created before the check, has written nothing when the module is refused")
+    void wealthTaxOfARefusedStart() throws IOException {
+        write("economy_accounts", "broken", "");
+        Map<String, String> before = files();
+        json = DataStoreManager.getDatastore("json");
+        UltiEconomy module = mock(UltiEconomy.class);
+        EconomyConfig config = new EconomyConfig();
+        config.setWealthTaxEnabled(true);
+        when(module.getConfig(EconomyConfig.class)).thenReturn(config);
+        when(module.getDataOperator(any())).thenAnswer(call -> jsonRows(call.getArgument(0)));
+        new WealthTaxService(module, mock(EconomyService.class), mock(Messages.class));
+
+        assertThat(startOnJson()).isFalse();
+        closeServer();
+        assertThat(files()).isEqualTo(before);
+        verify(module).getDataOperator(WealthTaxStateEntity.class);
+        assertThat(data.resolve("economy_wealth_tax")).doesNotExist();
+        assertThat(data.resolve("economy_wealth_tax_players")).doesNotExist();
     }
 
     @Test

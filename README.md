@@ -13,6 +13,7 @@ UltiTools-API 的完整 Vault 经济提供者模块。支持双钱包（现金 +
 - **Dual Wallet** - Separate cash and bank balances / 现金和银行双钱包
 - **Bank System** - Deposit, withdraw, min deposit, max balance / 存款、取款、最低存款、最高余额
 - **Interest** - Bank interest on a configurable interval (30 minutes by default), off by default / 按可配置间隔（默认 30 分钟）发放的银行利息，默认关闭
+- **Wealth tax** - A bracketed tax on cash plus bank, collected into the treasury once a day; off by default, see [Wealth tax](#wealth-tax--财富税) / 财富税：每天按现金加银行存款分档收取，存入国库；默认关闭，见[财富税](#wealth-tax--财富税)
 - **Leaderboard** - Cached wealth rankings on a configurable refresh interval (60 seconds by default) / 按可配置间隔（默认 60 秒）刷新的财富排行榜
 - **PlaceholderAPI** - Rich placeholder support / 丰富的占位符支持
 - **Admin Commands** - Give, take, set, check player balances / 管理员经济管理命令
@@ -86,7 +87,44 @@ leaderboard:
 
 tax:
   enabled: true                 # Master switch: false collects no tax at all / 总开关：false 时不征收任何税
+
+wealth-tax:
+  enabled: false                # Collect the wealth tax / 收取财富税
+  interval: 86400               # Seconds between collections, 60 or more / 两次收税的间隔（秒），不小于 60
+  inactive-days: 7              # Not online for this many days: not taxed; -1 = tax everyone / 超过这么多天没上线则暂停收税；-1 为所有人都收
+  exempt-permission: ultieconomy.wealthtax.exempt  # Not taxed / 免税权限
+  brackets:                     # Each rate applies only to the part above its amount / 每档税率只对超过该档金额的部分收取
+    - above: 10000
+      rate: 0.01                # 1% per collection / 每次收税 1%
+    - above: 100000
+      rate: 0.02
 ```
+
+## Wealth tax / 财富税
+
+Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and run `/ul reload UltiTools-Economy`. The first collection comes one interval later.
+
+- **Amount.** With the default brackets a player with 200,000 pays 2,900 per collection: 1% of the 90,000 between 10,000 and 100,000, and 2% of the 100,000 above. Cash is taken first, then bank, and everything goes into the treasury (`/eco treasury`).
+- **The rate is per collection, not per day.** If you shorten `interval`, lower the rates too: `interval: 3600` with the default brackets takes the tax 24 times a day.
+- **What counts.** Only the primary currency's cash plus bank. Other currencies do not count, and neither do money notes: a player who keeps wealth in paper risks losing it instead of paying tax.
+- **Who pays.** Every player who was online in the last `inactive-days` days, online or not at that moment. Others are not taxed, and nothing is collected later for the time they were away. When you first turn the tax on, players are counted from the first time they are seen with it on.
+- **Exemption.** Give a player `ultieconomy.wealthtax.exempt`; operators have it by default. This is not the transfer tax's `ultieconomy.tax.exempt`. For a player who is offline, the permission as it was when they were last online with the tax running applies: nothing is recorded while the tax is off, so after you turn it on again, a player who got the permission in between is taxed until they come online once.
+- **Restarts and several servers.** The time of the last collection is kept in the database. A restart neither repeats nor postpones a collection, and intervals missed while the server was down are collected once. Servers sharing a database collect once between them; keep `wealth-tax` the same on all of them.
+- **Mistakes in the settings.** If a bracket, `interval`, `inactive-days` or `exempt-permission` cannot be used, nothing is collected and the console names the setting. `interval` and `inactive-days` are whole numbers: `7d` is not read as seven days. Entries under `brackets` go from low to high.
+- **Messages.** A charged player sees one chat line within 30 seconds of the collection, or one line with the total at the next login. If the server stops at the very moment a line is about to be shown, that line is lost; the amount charged is not affected.
+- Turning the tax off and on again continues from the last collection, so one may be due at once.
+
+默认关闭。设置 `wealth-tax.enabled: true`，保持 `tax.enabled: true`，执行 `/ul reload UltiTools-Economy` 即可开启。开启后满一个间隔才第一次收税。
+
+- **金额。** 按默认分档，有 200,000 的玩家每次交 2,900：10,000 到 100,000 之间的 90,000 收 1%，超过 100,000 的 100,000 收 2%。先扣现金，再扣银行，全部存入国库（`/eco treasury`）。
+- **税率按每次收税计，不是按天计。** 缩短 `interval` 时请同时调低税率：`interval: 3600` 配默认分档，等于一天收 24 次。
+- **计税范围。** 只算主货币的现金加银行存款。其他货币不算，纸币也不算：把财富换成纸币的玩家不用交税，但要自己承担丢失的风险。
+- **向谁收。** 最近 `inactive-days` 天内上过线的玩家都收，收税时不必在线。其余玩家暂停收税，回来后也不补收。首次开启时，从开启后第一次见到该玩家算起。
+- **免税。** 给玩家 `ultieconomy.wealthtax.exempt` 权限；OP 默认拥有。它与转账税的 `ultieconomy.tax.exempt` 是两个权限。离线玩家按收税开启期间最后一次在线时是否拥有该权限计算：关闭期间不做记录，所以重新开启后，关闭期间才拿到权限的玩家要上线一次才会免税。
+- **重启与多台服务器。** 上次收税时间保存在数据库中。重启不会重复收税，也不会重新计时；停服期间错过的多次只收一次。共用数据库的几台服务器合起来只收一次，请让它们的 `wealth-tax` 设置保持一致。
+- **设置写错。** 分档、`interval`、`inactive-days` 或 `exempt-permission` 无法使用时不收税，控制台会指出是哪一项。`interval` 和 `inactive-days` 只能写整数，`7d` 不会当作七天。`brackets` 里的各项须从低到高排列。
+- **通知。** 被收税的玩家会在收税后 30 秒内看到一行聊天消息；不在线的，下次登录时看到一行合计。如果服务器恰好在显示的那一刻停止，这行消息会丢失，扣款金额不受影响。
+- 关闭后再开启会接着上次收税的时间算，因此可能马上就到期。
 
 ## PlaceholderAPI Placeholders / 占位符
 
