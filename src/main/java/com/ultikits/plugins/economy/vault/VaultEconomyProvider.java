@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.vault;
 
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.plugins.economy.config.EconomyConfig;
@@ -172,7 +173,7 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public boolean has(OfflinePlayer player, double amount) {
-        return economyService.getCash(player.getUniqueId()) >= amount;
+        return getBalance(player) >= AmountFormat.clean(amount);
     }
 
     @Override
@@ -196,7 +197,7 @@ public class VaultEconomyProvider implements Economy {
         if (account == null) {
             return unknownPlayer();
         }
-        return new EconomyResponse(0, account.getCash(), ResponseType.SUCCESS, "");
+        return new EconomyResponse(0, AmountFormat.clean(account.getCash()), ResponseType.SUCCESS, "");
     }
 
     // ========================
@@ -220,7 +221,7 @@ public class VaultEconomyProvider implements Economy {
         }
         var written = economyService.takeCashWithBalance(player.getUniqueId(), amount);
         if (written.isPresent()) {
-            return new EconomyResponse(amount, written.getAsDouble(), ResponseType.SUCCESS, "");
+            return new EconomyResponse(AmountFormat.clean(amount), written.getAsDouble(), ResponseType.SUCCESS, "");
         }
         double balance = economyService.getCash(player.getUniqueId());
         if (economyService.isLastChangeInvalid()) {
@@ -263,7 +264,7 @@ public class VaultEconomyProvider implements Economy {
         }
         var written = economyService.addCashWithBalance(player.getUniqueId(), amount);
         if (written.isPresent()) {
-            return new EconomyResponse(amount, written.getAsDouble(), ResponseType.SUCCESS, "");
+            return new EconomyResponse(AmountFormat.clean(amount), written.getAsDouble(), ResponseType.SUCCESS, "");
         }
         double balance = economyService.getCash(player.getUniqueId());
         if (economyService.isLastChangeInvalid()) {

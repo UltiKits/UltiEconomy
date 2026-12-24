@@ -3,6 +3,7 @@ package com.ultikits.plugins.economy.service;
 import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.plugins.economy.testsupport.InMemoryDataOperator;
 import com.ultikits.plugins.economy.testsupport.LiveEconomy;
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.plugins.economy.vault.VaultEconomyProvider;
 import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +26,7 @@ import static org.mockito.Mockito.withSettings;
 
 /**
  * Wallets whose stored number has a binary tail, such as 956.7399999999998 for 956.74, as ordinary Vault
- * payments leave them. Such a wallet must be able to take part in every movement of money.
+ * payments left them before #120. Such a wallet must be able to take part in every movement of money.
  */
 class FractionalBalanceMovementTest extends LiveEconomy {
     private static final int PLAYERS = 400;
@@ -56,17 +57,19 @@ class FractionalBalanceMovementTest extends LiveEconomy {
         int tails = 0;
         for (int i = 0; i < PLAYERS; i++) {
             UUID from = wallet(currency, 100000, 0);
-            UUID to = wallet(currency, 1000, 0);
+            // Plain double arithmetic, as 5.0.0 and earlier stored other plugins' payments.
+            double stored = 1000;
             BigDecimal owned = new BigDecimal(1000);
             for (int n = 0; n < 10; n++) {
                 BigDecimal in = cents(random, 100, 10000);
                 BigDecimal out = cents(random, 1, 100);
-                income(currency, to, in);
-                spend(currency, to, out);
+                stored = stored + in.doubleValue() - out.doubleValue();
                 owned = owned.add(in).subtract(out);
             }
+            UUID to = wallet(currency, stored, 0);
+            tails += decimal(stored).compareTo(owned) == 0 ? 0 : 1;
             double before = world.service.getCash(to, currency);
-            tails += decimal(before).compareTo(owned) == 0 ? 0 : 1;
+            assertThat(decimal(before)).isEqualByComparingTo(owned);
             BigDecimal amount = cents(random, 100, 100000);
             var receipt = world.service.transferWithReceipt(from, to, amount.doubleValue(), currency);
             if (!receipt.isSuccess()) {
@@ -275,10 +278,10 @@ class FractionalBalanceMovementTest extends LiveEconomy {
         assertThat(world.service.withdrawFromBank(receiver, amount, currency)).isFalse();
         assertThat(world.service.isLastChangeInvalid()).isTrue();
 
-        assertThat(world.service.getCash(payer, currency)).isEqualTo(from);
-        assertThat(world.service.getBank(payer, currency)).isEqualTo(to);
-        assertThat(world.service.getCash(receiver, currency)).isEqualTo(to);
-        assertThat(world.service.getBank(receiver, currency)).isEqualTo(from);
+        assertThat(world.service.getCash(payer, currency)).isEqualTo(AmountFormat.clean(from));
+        assertThat(world.service.getBank(payer, currency)).isEqualTo(AmountFormat.clean(to));
+        assertThat(world.service.getCash(receiver, currency)).isEqualTo(AmountFormat.clean(to));
+        assertThat(world.service.getBank(receiver, currency)).isEqualTo(AmountFormat.clean(from));
     }
 
     private void income(String currency, UUID player, BigDecimal amount) {

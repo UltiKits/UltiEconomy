@@ -5,6 +5,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- **The whole balance shown can now be spent everywhere** (UltiKits/UltiEconomy#120). After purchases with decimals, a player
+  shown `$0.20` could be refused by other plugins through Vault, `/note` and `/eco take` when spending exactly 0.20, and
+  `/eco treasury withdraw` had the same problem. Existing balances work at once: nothing has to be converted, and going back
+  to 5.0.0 is possible. Money that is really missing is still refused: 0.196 does not pay 0.20.
+  - A balance now keeps 6 decimals (5 from one billion on, 4 from 10 billion on). Small real amounts such as 0.003 interest
+    still add up. From 100 billion on nothing is rounded, as in 5.0.0.
+  - A command amount with more decimals than that, such as `0.1234567`, is refused with `Invalid amount`. An amount below
+    0.0000005 is refused everywhere, also through Vault, and interest that small is not paid.
+  - Transaction tax is rounded to the same decimals, so what the receiver and the treasury get is exactly what was sent.
+- **显示出来的余额现在在任何地方都能全部用光**（UltiKits/UltiEconomy#120）。在带小数的消费之后，显示 `$0.20` 的玩家正好花 0.20 时，
+  可能被通过 Vault 扣款的其他插件、`/note` 和 `/eco take` 拒绝，`/eco treasury withdraw` 也有同样的问题。已有余额立即可用，不需要转换，
+  也可以退回 5.0.0。真正不足的仍会拒绝：0.196 付不了 0.20。
+  - 余额现在保留 6 位小数（十亿起 5 位，一百亿起 4 位）。0.003 的利息这类真实的小额仍会累加。一千亿起不取整，与 5.0.0 相同。
+  - 命令中小数位更多的金额（例如 `0.1234567`）会提示“无效的金额”。小于 0.0000005 的金额在任何地方都会被拒绝，包括通过 Vault；
+    这么小的利息也不发放。
+  - 转账税按同样的小数位取整，收款人与国库得到的合计正好等于转出的金额。
+
 ## [5.0.0] - 2026-12-24
 
 ### Upgrade notes

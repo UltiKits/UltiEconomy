@@ -156,7 +156,7 @@ class BankTransferCommandTest {
 
     /** The last case is over the cap by a real, if small, amount. */
     @ParameterizedTest
-    @CsvSource({"370.62000000000006, 629.39", "899.931, 100.07", "899.93001, 100.07"})
+    @CsvSource({"370.62, 629.39", "899.931, 100.07", "899.93001, 100.07"})
     void reportsBankLimitForDecimalSumAboveCap(double bank, String amount, ServerMock server) {
         module.getConfig(EconomyConfig.class).setMaxBankBalance(1000);
         assertThat(economy.setCash(wallet, 700)).isTrue();

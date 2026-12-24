@@ -129,7 +129,7 @@ class EconomyServiceImplTest extends com.ultikits.plugins.economy.testsupport.Li
         assertThat(service.formatAmount(cash, "unknown")).isEqualTo("0.19");
         assertThat(service.takeCash(PLAYER_UUID, 0.20)).isFalse();
         assertThat(service.takeCash(PLAYER_UUID, 0.19)).isTrue();
-        assertThat(account.getCash()).isEqualTo(cash - 0.19);
+        assertThat(account.getCash()).isEqualTo(0.006);
         assertThat(service.formatAmount(0.29)).isEqualTo("$0.29");
     }
 
