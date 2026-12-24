@@ -18,6 +18,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A command amount with more decimals than that, such as `0.1234567`, is refused with `Invalid amount`. An amount below
     0.0000005 is refused everywhere, also through Vault, and interest that small is not paid.
   - Transaction tax is rounded to the same decimals, so what the receiver and the treasury get is exactly what was sent.
+- **JSON storage: UltiEconomy no longer starts while a treasury file cannot be read** (UltiKits/UltiEconomy#116), as it already does
+  for players' balances. Before, the next tax could start a second treasury from zero beside a file created by 2.0.0, and the
+  old amount stayed hidden even after the file was repaired. No file is changed and the console lists the damaged ones: stop
+  the server, restore or repair them, and start again. One damaged file stops the economy for the whole server until then.
+  Second treasury files created by earlier versions are not merged.
 - **显示出来的余额现在在任何地方都能全部用光**（UltiKits/UltiEconomy#120）。在带小数的消费之后，显示 `$0.20` 的玩家正好花 0.20 时，
   可能被通过 Vault 扣款的其他插件、`/note` 和 `/eco take` 拒绝，`/eco treasury withdraw` 也有同样的问题。已有余额立即可用，不需要转换，
   也可以退回 5.0.0。真正不足的仍会拒绝：0.196 付不了 0.20。
@@ -25,6 +30,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - 命令中小数位更多的金额（例如 `0.1234567`）会提示“无效的金额”。小于 0.0000005 的金额在任何地方都会被拒绝，包括通过 Vault；
     这么小的利息也不发放。
   - 转账税按同样的小数位取整，收款人与国库得到的合计正好等于转出的金额。
+- **JSON 存储：国库文件无法读取时，UltiEconomy 不再启动**（UltiKits/UltiEconomy#116），与玩家余额文件的处理相同。以前，如果损坏的是 2.0.0
+  创建的文件，下一次收税可能另建一个从 0 开始的国库，即使之后修好文件，原来的金额仍然看不到。现在不会改动任何文件，控制台会列出损坏的
+  文件：请停服，还原或修好它们，再启动。在此之前，一个损坏的文件会让全服经济停用。旧版本已经多建的国库文件不会合并。
 
 ## [5.0.0] - 2026-12-24
 

@@ -7,6 +7,7 @@ import com.ultikits.plugins.economy.config.StartupWarnings;
 import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
+import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
 import com.ultikits.plugins.economy.factory.MoneyNoteFactory;
 import com.ultikits.plugins.placeholderapi.economy.EconomyPlaceholderExpansion;
@@ -128,10 +129,12 @@ public class UltiEconomy extends UltiToolsPlugin {
 
     @Override
     public boolean registerSelf() {
-        // UltiKits/UltiEconomy#112: the player of an unreadable balance file looks like one without an account.
+        // UltiKits/UltiEconomy#112, #116: the player of an unreadable balance file looks like one without an
+        // account, and a treasury like one that never collected anything.
         // Checked before the steps below, which write accounts, wallets and the currency record.
         if (new UnreadableBalanceFiles(this, messages).found(
-                getDataOperator(PlayerAccountEntity.class), getDataOperator(CurrencyBalanceEntity.class))) {
+                getDataOperator(PlayerAccountEntity.class), getDataOperator(CurrencyBalanceEntity.class),
+                getDataOperator(TreasuryEntity.class))) {
             return false;
         }
         // UltiKits/UltiEconomy#72: accounts hold the currency that was primary when they were written. After

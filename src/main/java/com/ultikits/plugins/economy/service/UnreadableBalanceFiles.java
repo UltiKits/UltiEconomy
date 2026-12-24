@@ -2,6 +2,7 @@ package com.ultikits.plugins.economy.service;
 
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
+import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -24,9 +25,10 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Keeps the module from starting on JSON storage while a file holding a player's balance cannot be read
- * (UltiKits/UltiEconomy#112). The framework skips such a file, so its owner looks like a player without an
- * account and would get a second one with the starting balance.
+ * Keeps the module from starting on JSON storage while a file holding a player's balance or a treasury cannot
+ * be read. The framework skips such a file, so its owner looks like a player without an account and would get a
+ * second one with the starting balance (UltiKits/UltiEconomy#112), and the next tax would start a second
+ * treasury from zero when the file was created by 2.0.0, which used random ids (UltiKits/UltiEconomy#116).
  *
  * <p>The framework has no call that names the rows it skipped. This compares the files in the documented
  * folder, {@code plugins/UltiTools/data/<module name>/<table>/<id>.json}, with the rows that were loaded.
@@ -49,11 +51,13 @@ public final class UnreadableBalanceFiles {
      *
      * @return true, after logging the files and what to do, when there are any: the caller must not start
      */
-    public boolean found(DataOperator<PlayerAccountEntity> accounts, DataOperator<CurrencyBalanceEntity> balances) {
+    public boolean found(DataOperator<PlayerAccountEntity> accounts, DataOperator<CurrencyBalanceEntity> balances,
+                         DataOperator<TreasuryEntity> treasury) {
         List<Path> files = new ArrayList<>(
                 unreadable(PlayerAccountEntity.class, accounts, row -> row.getUuid() != null));
         files.addAll(unreadable(CurrencyBalanceEntity.class, balances,
                 row -> row.getUuid() != null && row.getCurrencyId() != null));
+        files.addAll(unreadable(TreasuryEntity.class, treasury, row -> row.getCurrencyId() != null));
         if (files.isEmpty()) {
             return false;
         }

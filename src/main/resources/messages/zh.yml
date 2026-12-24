@@ -108,7 +108,7 @@ economy.log.treasury_write_unknown: "交易税 <amount>（<currency>）：写入
 economy.log.unreadable_files.more: "（另有 <count> 个）"
 economy.log.unreadable_files.refused: |-
   UltiEconomy 未启动，余额文件没有改动。
-  原因：有 <count> 个余额文件无法读取。如果照常启动，这些玩家会看不到原来的钱，还可能得到一个只有初始金额的新账户。
+  原因：有 <count> 个余额文件无法读取。如果照常启动，玩家可能看不到原来的钱，还可能得到一个只有初始金额的新账户；国库则可能从 0 重新记起。
   <files>
   处理：先停服，从备份还原或修好这些文件，再启动。
   只有确定不要其中的余额时，才把文件移出所在文件夹。
