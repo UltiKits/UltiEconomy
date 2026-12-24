@@ -108,7 +108,7 @@ economy.log.treasury_write_unknown: "Transaction tax of <amount> (<currency>): w
 economy.log.unreadable_files.more: "(and <count> more)"
 economy.log.unreadable_files.refused: |-
   UltiEconomy did not start. No balance file was changed.
-  Reason: <count> balance file(s) could not be read. If UltiEconomy started now, their owners would lose sight of their money and could get a new account with the starting balance.
+  Reason: <count> balance file(s) could not be read. If UltiEconomy started now, players could lose sight of their money and get a new account with the starting balance, and the tax treasury could start again from zero.
   <files>
   To fix: stop the server, restore these files from a backup or repair them, and start again.
   Move a file out of its folder only if you are sure the balance in it is no longer wanted.

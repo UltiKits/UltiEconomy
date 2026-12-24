@@ -7,6 +7,7 @@ import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.plugins.economy.entity.WealthTaxPlayerEntity;
 import com.ultikits.plugins.economy.entity.WealthTaxStateEntity;
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.plugins.economy.text.LegacyConfigText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -276,10 +277,10 @@ public class WealthTaxService {
         if (record != null && record.getTaxedCycle() >= cycle || tax.signum() <= 0) {
             return null;
         }
-        BigDecimal fromCash = tax.min(BigDecimal.valueOf(Math.max(cash, 0)));
+        BigDecimal fromCash = tax.min(BigDecimal.valueOf(Math.max(AmountFormat.clean(cash), 0)));
         BigDecimal fromBank = tax.subtract(fromCash);
-        account.setCash(BigDecimal.valueOf(cash).subtract(fromCash).doubleValue());
-        account.setBank(BigDecimal.valueOf(bank).subtract(fromBank).doubleValue());
+        account.setCash(AmountFormat.sum(cash, -fromCash.doubleValue()));
+        account.setBank(AmountFormat.sum(bank, -fromBank.doubleValue()));
         if (!accounts.updateIf(account, where("cash", cash), where("bank", bank))) {
             throw new Contended(contended());
         }
@@ -287,8 +288,8 @@ public class WealthTaxService {
             row.setTaxedCycle(cycle);
             row.setTaxedAmount(tax.doubleValue());
             row.setNoticeCount(row.getNoticeCount() + 1);
-            row.setNoticeCash(add(row.getNoticeCash(), fromCash.doubleValue()));
-            row.setNoticeBank(add(row.getNoticeBank(), fromBank.doubleValue()));
+            row.setNoticeCash(AmountFormat.sum(row.getNoticeCash(), fromCash.doubleValue()));
+            row.setNoticeBank(AmountFormat.sum(row.getNoticeBank(), fromBank.doubleValue()));
         });
         if (!treasury.depositToTreasury(tax.doubleValue(), owner.getCurrencyManager().getPrimaryCurrencyId())) {
             throw new Contended(treasury.isLastWriteBusy() ? contended()
@@ -364,7 +365,7 @@ public class WealthTaxService {
     }
 
     private void show(Player player, Notice notice, boolean returning) {
-        double total = add(notice.cash(), notice.bank());
+        double total = AmountFormat.sum(notice.cash(), notice.bank());
         if (returning || notice.count() > 1) {
             EconomyText.send(messages, player, "economy.wealth_tax.collected_offline",
                     Arg.string("count", String.valueOf(notice.count())), money("amount", total));
@@ -377,8 +378,8 @@ public class WealthTaxService {
     private void giveBack(String uuid, Notice notice) {
         atomically(() -> change(uuid, players.getById(uuid), row -> {
             row.setNoticeCount(row.getNoticeCount() + notice.count());
-            row.setNoticeCash(add(row.getNoticeCash(), notice.cash()));
-            row.setNoticeBank(add(row.getNoticeBank(), notice.bank()));
+            row.setNoticeCash(AmountFormat.sum(row.getNoticeCash(), notice.cash()));
+            row.setNoticeBank(AmountFormat.sum(row.getNoticeBank(), notice.bank()));
         }));
     }
 
@@ -431,10 +432,6 @@ public class WealthTaxService {
 
     private Arg money(String name, double amount) {
         return Arg.component(name, LegacyConfigText.text(economyService.formatAmount(amount)));
-    }
-
-    private static double add(double a, double b) {
-        return BigDecimal.valueOf(a).add(BigDecimal.valueOf(b)).doubleValue();
     }
 
     private static WhereCondition where(String column, Object value) {

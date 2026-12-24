@@ -1,5 +1,7 @@
 package com.ultikits.plugins.economy.config;
 
+import com.ultikits.plugins.economy.text.AmountFormat;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -87,7 +89,7 @@ public record WealthTaxTerms(long intervalMillis, long inactiveMillis, String ex
     public BigDecimal tax(double cash, double bank) {
         BigDecimal tax = BigDecimal.ZERO;
         if (Double.isFinite(cash) && Double.isFinite(bank)) {
-            BigDecimal wealth = BigDecimal.valueOf(cash).add(BigDecimal.valueOf(bank));
+            BigDecimal wealth = BigDecimal.valueOf(AmountFormat.clean(cash)).add(BigDecimal.valueOf(AmountFormat.clean(bank)));
             for (int i = 0; i < brackets.size() && wealth.compareTo(brackets.get(i).above()) > 0; i++) {
                 Bracket bracket = brackets.get(i);
                 BigDecimal top = i + 1 < brackets.size() ? wealth.min(brackets.get(i + 1).above()) : wealth;

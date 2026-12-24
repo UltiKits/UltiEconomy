@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.entity;
 
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
 import com.ultikits.ultitools.annotations.Column;
 import com.ultikits.ultitools.annotations.Table;
@@ -30,6 +31,6 @@ public class PlayerAccountEntity extends BaseDataEntity<String> {
     private double bank;
 
     public double getTotalWealth() {
-        return cash + bank;
+        return AmountFormat.sum(cash, bank);
     }
 }

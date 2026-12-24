@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.entity;
 
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.ultitools.abstracts.data.BaseDataEntity;
 import com.ultikits.ultitools.annotations.Column;
 import com.ultikits.ultitools.annotations.Table;
@@ -28,6 +29,6 @@ public class CurrencyBalanceEntity extends BaseDataEntity<String> {
     private double bank = 0.0;
 
     public double getTotalWealth() {
-        return cash + bank;
+        return AmountFormat.sum(cash, bank);
     }
 }

@@ -1,5 +1,6 @@
 package com.ultikits.plugins.economy.service;
 
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.plugins.economy.text.LegacyConfigText;
 import com.ultikits.ultitools.text.Arg;
@@ -192,12 +193,13 @@ public class InterestService {
     }
 
     private record Terms(double rate, double maxInterest, double primaryCap) {
-        double creditFor(double bank, double cap) {
-            double interest = bank <= 0 ? 0 : bank * rate;
+        double creditFor(double stored, double cap) {
+            double bank = AmountFormat.clean(stored);
+            double interest = bank <= 0 ? 0 : AmountFormat.clean(bank * rate);
             if (maxInterest > 0) {
                 interest = Math.min(interest, maxInterest);
             }
-            return cap > 0 ? Math.min(interest, cap - bank) : interest;
+            return cap > 0 ? Math.min(interest, AmountFormat.sum(cap, -bank)) : interest;
         }
     }
 
@@ -228,7 +230,8 @@ public class InterestService {
             double readCash = cash.applyAsDouble(current);
             double before = bank.applyAsDouble(current);
             double interest = creditFor.applyAsDouble(current);
-            if (!Double.isFinite(readCash) || !Double.isFinite(before + interest)) {
+            double after = AmountFormat.sum(before, interest);
+            if (!Double.isFinite(readCash) || !Double.isFinite(after)) {
                 logFailure(Text.of(messages.key("economy.error.invalid_amount")));
                 return 0;
             }
@@ -241,7 +244,7 @@ public class InterestService {
                 if (owner.isUnloading()) {
                     return 0;
                 }
-                setBank.accept(current, before + interest);
+                setBank.accept(current, after);
                 written = operator.updateIf(current, where("cash", readCash), where("bank", before));
             } catch (RuntimeException e) {
                 setBank.accept(current, before);

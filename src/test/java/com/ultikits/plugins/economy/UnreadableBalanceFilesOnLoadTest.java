@@ -4,11 +4,13 @@ import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.AccountCurrencyEntity;
 import com.ultikits.plugins.economy.entity.CurrencyBalanceEntity;
 import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
+import com.ultikits.plugins.economy.entity.TreasuryEntity;
 import com.ultikits.plugins.economy.entity.WalletMergeClaimEntity;
 import com.ultikits.plugins.economy.entity.WealthTaxStateEntity;
 import com.ultikits.plugins.economy.i18n.CatalogueText;
 import com.ultikits.plugins.economy.service.CurrencyManager;
 import com.ultikits.plugins.economy.service.EconomyService;
+import com.ultikits.plugins.economy.service.TaxService;
 import com.ultikits.plugins.economy.service.WealthTaxService;
 import com.ultikits.plugins.economy.testsupport.LiveEconomy;
 import com.ultikits.ultitools.UltiTools;
@@ -52,7 +54,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * UltiKits/UltiEconomy#112. The JSON store is the one the framework itself opens for a server with
+ * UltiKits/UltiEconomy#112 and #116. The JSON store is the one the framework itself opens for a server with
  * {@code datasource.type: json}, and the files are written where the framework's documentation puts them,
  * so a framework that moves them fails here.
  */
@@ -139,6 +141,33 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
         assertThat(files()).isEqualTo(before);
     }
 
+    /** UltiKits/UltiEconomy#116: 2.0.0 gave treasury rows random ids, so the next tax made a second row from zero. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{\"currencyId\": \"coins\", \"bal", "{}", "{\"balance\": 500.0, \"id\": \"0b5e\"}"})
+    @DisplayName("a damaged treasury file is refused, and no second treasury row appears once it is restored")
+    void damagedTreasury(String content) throws Exception {
+        String intact = "{\"currencyId\": \"coins\", \"balance\": 500.0, \"id\": \"0b5e\"}";
+        write("economy_accounts", "a", account("a", STEVE, 500, 100));
+        write("economy_treasury", "gems", "{\"currencyId\": \"gems\", \"balance\": 3.0, \"id\": \"gems\"}");
+        write("economy_treasury", "0b5e", content);
+        Map<String, String> before = files();
+
+        assertThat(startOnJson()).isFalse();
+        assertThat(error()).contains("UltiEconomy did not start. No balance file was changed.")
+                .contains("1 balance file(s)").contains("tax treasury")
+                .contains("economy_treasury" + java.io.File.separator + "0b5e.json").doesNotContain("gems.json");
+        closeServer();
+        assertThat(files()).isEqualTo(before);
+
+        write("economy_treasury", "0b5e", intact);
+        assertThat(startOnJson()).isTrue();
+        verify(logger, never()).error(anyString());
+        var treasury = jsonRows(TreasuryEntity.class);
+        assertThat(new TaxService(new EconomyConfig(), treasury).depositToTreasury(5, "coins")).isTrue();
+        assertThat(treasury.getAll()).filteredOn(row -> "coins".equals(row.getCurrencyId())).singleElement()
+                .satisfies(row -> assertThat(row.getBalance()).isEqualTo(505.0));
+    }
+
     /** The framework creates every service before {@code registerSelf()}, and starts its schedule only after it. */
     @Test
     @DisplayName("the wealth tax, created before the check, has written nothing when the module is refused")
@@ -211,11 +240,13 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
     @DisplayName("SQLite starts even with a damaged file left in the JSON folder; MySQL is not checked either")
     void databasesAreNotChecked(@TempDir Path directory) throws IOException {
         write("economy_accounts", "broken", "");
+        write("economy_treasury", "broken", "");
         SQLiteDataSource database = new SQLiteDataSource();
         database.setUrl("jdbc:sqlite:" + directory.resolve("UltiTools-Economy.db"));
 
         assertThat(start(new SQLiteDataOperator<>(database, PlayerAccountEntity.class),
                 new SQLiteDataOperator<>(database, CurrencyBalanceEntity.class),
+                new SQLiteDataOperator<>(database, TreasuryEntity.class),
                 new SQLiteDataOperator<>(database, AccountCurrencyEntity.class),
                 new SQLiteDataOperator<>(database, WalletMergeClaimEntity.class))).isTrue();
         verify(logger, never()).error(anyString());
@@ -226,7 +257,7 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
     private boolean startOnJson() {
         json = DataStoreManager.getDatastore("json");
         return start(jsonRows(PlayerAccountEntity.class), jsonRows(CurrencyBalanceEntity.class),
-                jsonRows(AccountCurrencyEntity.class), jsonRows(WalletMergeClaimEntity.class));
+                jsonRows(TreasuryEntity.class), jsonRows(AccountCurrencyEntity.class), jsonRows(WalletMergeClaimEntity.class));
     }
 
     /** Writes what a stopping server writes; the next start reads the files again. */
@@ -244,7 +275,7 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
     }
 
     private boolean start(DataOperator<PlayerAccountEntity> accounts, DataOperator<CurrencyBalanceEntity> balances,
-                          DataOperator<AccountCurrencyEntity> records, DataOperator<WalletMergeClaimEntity> claims) {
+                          DataOperator<TreasuryEntity> treasury, DataOperator<AccountCurrencyEntity> records, DataOperator<WalletMergeClaimEntity> claims) {
         UltiEconomy module = mock(UltiEconomy.class);
         logger = mock(PluginLogger.class);
         EconomyConfig config = new EconomyConfig();
@@ -260,6 +291,7 @@ class UnreadableBalanceFilesOnLoadTest extends LiveEconomy {
                         + "    primary: true\n  gems:\n    initial-cash: 0.0\n"))));
         when(module.getDataOperator(PlayerAccountEntity.class)).thenReturn(accounts);
         when(module.getDataOperator(CurrencyBalanceEntity.class)).thenReturn(balances);
+        when(module.getDataOperator(TreasuryEntity.class)).thenReturn(treasury);
         when(module.getDataOperator(AccountCurrencyEntity.class)).thenReturn(records);
         when(module.getDataOperator(WalletMergeClaimEntity.class)).thenReturn(claims);
         when(module.registerSelf()).thenCallRealMethod();

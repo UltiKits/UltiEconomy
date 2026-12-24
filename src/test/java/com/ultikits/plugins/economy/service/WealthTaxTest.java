@@ -235,7 +235,7 @@ class WealthTaxTest extends LiveEconomy {
         server.run(rich, other);
 
         // 1% of the 40000.01 above 10000
-        assertWallet(server, rich, 556.7399999999998, 49043.270000000004);
+        assertWallet(server, rich, 556.74, 49043.27);
         assertThat(treasury(server)).isEqualTo(400);
         var economy = module.getBeanRegistry().getBean(EconomyService.class);
         assertThat(economy.transfer(other, rich, 847)).as("pay the taxed player").isTrue();

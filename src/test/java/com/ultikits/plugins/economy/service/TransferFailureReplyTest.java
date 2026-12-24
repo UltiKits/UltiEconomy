@@ -102,9 +102,12 @@ class TransferFailureReplyTest {
         }
         var sender = steve.getUniqueId();
         var target = alex.getUniqueId();
-        assertThat(service.setCash(sender, 1000)).isTrue();
+        boolean inexact = "inexact".equals(outcome);
+        // Too large to change by 101.
+        double start = inexact ? 1e18 : 1000;
+        assertThat(service.setCash(sender, start)).isTrue();
         assertThat(service.setCash(target, 0)).isTrue();
-        assertThat(service.setCash(sender, 1000, "gems")).isTrue();
+        assertThat(service.setCash(sender, start, "gems")).isTrue();
         assertThat(service.setCash(target, 0, "gems")).isTrue();
         TransferReceipt[] observed = {null};
         doAnswer(call -> observed[0] = (TransferReceipt) call.callRealMethod())
@@ -115,15 +118,14 @@ class TransferFailureReplyTest {
         int[] senderWrites = {0};
         if (named) intercept(balances, service.getBalance(target, "gems").getId(), outcome, senderWrites);
         else intercept(accounts, service.getAccount(target).getId(), outcome, senderWrites);
-        boolean inexact = "inexact".equals(outcome);
-        double amount = inexact ? 1e-15 : "insufficient".equals(outcome) ? 1001 : 100;
+        double amount = inexact ? 101 : "insufficient".equals(outcome) ? 1001 : 100;
         if ("primary".equals(form)) command.onPay(steve, alex.getName(), String.valueOf(amount));
         else command.onPayWithCurrency(steve, alex.getName(), String.valueOf(amount), form);
         boolean success = "success".equals(outcome);
         boolean creditFailed = !success && !inexact && !"insufficient".equals(outcome);
         String formatted = "primary".equals(form) ? service.formatAmount(100) : service.formatAmount(100, form);
         // Assert persisted rollback before checking feedback, so RED demonstrates a message defect, not failed atomicity.
-        assertThat(named ? service.getCash(sender, "gems") : service.getCash(sender)).isEqualTo(success ? 900 : 1000);
+        assertThat(named ? service.getCash(sender, "gems") : service.getCash(sender)).isEqualTo(success ? 900 : start);
         assertThat(named ? service.getCash(target, "gems") : service.getCash(target)).isEqualTo(success ? 100 : 0);
         assertThat(senderWrites[0]).isEqualTo(inexact || "insufficient".equals(outcome) ? 0 : 1);
         var messages = module.getBeanRegistry().getBean(Messages.class);

@@ -24,6 +24,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.util.List;
@@ -159,13 +160,13 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public double getCash(UUID playerUuid) {
         PlayerAccountEntity account = getAccount(playerUuid);
-        return account != null ? account.getCash() : 0.0;
+        return account != null ? AmountFormat.clean(account.getCash()) : 0.0;
     }
 
     @Override
     public double getBank(UUID playerUuid) {
         PlayerAccountEntity account = getAccount(playerUuid);
-        return account != null ? account.getBank() : 0.0;
+        return account != null ? AmountFormat.clean(account.getBank()) : 0.0;
     }
 
     @Override
@@ -180,7 +181,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            a.setCash(amount);
+            a.setCash(AmountFormat.clean(amount));
             return true;
         }) != null;
     }
@@ -191,7 +192,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            a.setBank(amount);
+            a.setBank(AmountFormat.clean(amount));
             return true;
         }) != null;
     }
@@ -207,7 +208,7 @@ public class EconomyServiceImpl implements EconomyService {
             return OptionalDouble.empty();
         }
         var written = changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            a.setCash(a.getCash() + amount);
+            a.setCash(AmountFormat.sum(a.getCash(), amount));
             return true;
         });
         return written == null ? OptionalDouble.empty() : OptionalDouble.of(written.getCash());
@@ -219,7 +220,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            a.setBank(a.getBank() + amount);
+            a.setBank(AmountFormat.sum(a.getBank(), amount));
             return true;
         }) != null;
     }
@@ -235,10 +236,10 @@ public class EconomyServiceImpl implements EconomyService {
             return OptionalDouble.empty();
         }
         var written = changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            if (a.getCash() < amount) {
+            if (AmountFormat.isLess(a.getCash(), amount)) {
                 return false;
             }
-            a.setCash(a.getCash() - amount);
+            a.setCash(AmountFormat.sum(a.getCash(), -amount));
             return true;
         });
         return written == null ? OptionalDouble.empty() : OptionalDouble.of(written.getCash());
@@ -250,10 +251,10 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeAccount(playerUuid, getAccount(playerUuid), a -> {
-            if (a.getBank() < amount) {
+            if (AmountFormat.isLess(a.getBank(), amount)) {
                 return false;
             }
-            a.setBank(a.getBank() - amount);
+            a.setBank(AmountFormat.sum(a.getBank(), -amount));
             return true;
         }) != null;
     }
@@ -277,8 +278,11 @@ public class EconomyServiceImpl implements EconomyService {
                 return 0.0;
             }
         }
-        // The receiver gets the amount less this very number, so rounding it moves no money.
-        return taxService.calculateTransactionTax(BigDecimal.valueOf(amount)).doubleValue();
+        double sent = AmountFormat.clean(amount);
+        BigDecimal tax = taxService.calculateTransactionTax(BigDecimal.valueOf(sent));
+        // With no more decimals than the amount, tax and what the receiver gets add up to exactly the amount.
+        int decimals = AmountFormat.withoutTail(sent).scale();
+        return decimals > 3 ? tax.setScale(decimals, RoundingMode.HALF_UP).doubleValue() : tax.doubleValue();
     }
 
     @Override
@@ -289,7 +293,7 @@ public class EconomyServiceImpl implements EconomyService {
     @Override
     public TransferReceipt transferWithReceipt(UUID from, UUID to, double amount) {
         if (!beginChange(amount) || amount <= 0 || from.equals(to)) {
-            return TransferReceipt.refused();
+            return isLastChangeInvalid() && Double.isFinite(amount) ? TransferReceipt.inexact() : TransferReceipt.refused();
         }
         TransferReceipt receipt = inTransaction(dataOperator, () -> transferAccounts(from, to, amount));
         if (receipt.isSuccess() && receipt.getTax() > 0 && taxService != null) {
@@ -302,19 +306,17 @@ public class EconomyServiceImpl implements EconomyService {
     private static final BigDecimal MAX_DRIFT = new BigDecimal("0.0001");
 
     /**
-     * The balance to store after {@code change}: the double nearest to the decimal result. A double cannot
-     * hold every decimal, and Vault callers, interest and older versions leave balances such as
-     * 956.7399999999998, so the nearest double may differ from the result in its last digits. That is not
-     * money. What must be refused is a balance so large, or a change so small, that the balance would move
-     * by a different amount than the other side of the same movement (#93, #102, #119).
+     * The balance to store after {@code change}, as {@link AmountFormat#sum} gives it. A large balance keeps
+     * fewer decimals, which is not money. What must be refused is a balance so large, or a change so small,
+     * that the balance would move by a different amount than the other side of the same movement (#93, #102, #119).
      *
      * @return the new balance; NaN when it would not move by {@code change}, infinite on overflow
      */
     private static double moved(double balance, double change) {
-        BigDecimal delta = BigDecimal.valueOf(change);
-        BigDecimal exact = BigDecimal.valueOf(balance).add(delta);
-        // Moving all of a balance that lacks() accepted leaves nothing, not a debt of its missing tail.
-        double updated = change < 0 ? Math.max(0, exact.doubleValue()) : exact.doubleValue();
+        BigDecimal delta = BigDecimal.valueOf(AmountFormat.clean(change));
+        BigDecimal exact = BigDecimal.valueOf(AmountFormat.clean(balance)).add(delta);
+        // Moving all of a very large balance that lacks() accepted leaves nothing, not a debt of its missing tail.
+        double updated = change < 0 ? Math.max(0, AmountFormat.sum(balance, change)) : AmountFormat.sum(balance, change);
         if (!Double.isFinite(updated)) {
             return updated;
         }
@@ -322,9 +324,12 @@ public class EconomyServiceImpl implements EconomyService {
         return drift.compareTo(delta.abs().movePointLeft(2).min(MAX_DRIFT)) <= 0 ? updated : Double.NaN;
     }
 
-    /** Whether {@code balance} cannot pay {@code amount}; up to 100 billion it can pay what the player is shown. */
+    /**
+     * Whether {@code balance} cannot pay {@code amount}. From 100 billion on, where {@link AmountFormat#clean}
+     * leaves a tail, a movement may still pay what the player is shown; moved() refuses it if too much is missing.
+     */
     private static boolean lacks(double balance, double amount) {
-        return balance < amount && (!Double.isFinite(balance)
+        return AmountFormat.isLess(balance, amount) && (!Double.isFinite(balance)
                 || AmountFormat.withoutTail(balance).compareTo(BigDecimal.valueOf(amount)) < 0);
     }
 
@@ -387,7 +392,7 @@ public class EconomyServiceImpl implements EconomyService {
                 lastFailure.set(Failure.INVALID);
                 return false;
             }
-            // A rounding tail is not money over the cap (#119).
+            // A tail left on a very large balance is not money over the cap (#119).
             if (maxBalance <= 0 || updatedBank <= maxBalance
                     || AmountFormat.withoutTail(updatedBank).doubleValue() <= maxBalance) {
                 money.restore(row, updatedCash, updatedBank);
@@ -403,7 +408,7 @@ public class EconomyServiceImpl implements EconomyService {
         if (!beginChange(amount) || amount <= 0) {
             return false;
         }
-        if (amount < config.getMinDeposit()) {
+        if (AmountFormat.isLess(amount, config.getMinDeposit())) {
             return false;
         }
         double maxBalance = config.getMaxBankBalance();
@@ -511,7 +516,7 @@ public class EconomyServiceImpl implements EconomyService {
             return getCash(playerUuid);
         }
         CurrencyBalanceEntity balance = getBalance(playerUuid, currencyId);
-        return balance != null ? balance.getCash() : 0.0;
+        return balance != null ? AmountFormat.clean(balance.getCash()) : 0.0;
     }
 
     @Override
@@ -520,7 +525,7 @@ public class EconomyServiceImpl implements EconomyService {
             return getBank(playerUuid);
         }
         CurrencyBalanceEntity balance = getBalance(playerUuid, currencyId);
-        return balance != null ? balance.getBank() : 0.0;
+        return balance != null ? AmountFormat.clean(balance.getBank()) : 0.0;
     }
 
     @Override
@@ -541,7 +546,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            b.setCash(amount);
+            b.setCash(AmountFormat.clean(amount));
             return true;
         }) != null;
     }
@@ -555,7 +560,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            b.setBank(amount);
+            b.setBank(AmountFormat.clean(amount));
             return true;
         }) != null;
     }
@@ -569,7 +574,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            b.setCash(b.getCash() + amount);
+            b.setCash(AmountFormat.sum(b.getCash(), amount));
             return true;
         }) != null;
     }
@@ -583,7 +588,7 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            b.setBank(b.getBank() + amount);
+            b.setBank(AmountFormat.sum(b.getBank(), amount));
             return true;
         }) != null;
     }
@@ -597,10 +602,10 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            if (b.getCash() < amount) {
+            if (AmountFormat.isLess(b.getCash(), amount)) {
                 return false;
             }
-            b.setCash(b.getCash() - amount);
+            b.setCash(AmountFormat.sum(b.getCash(), -amount));
             return true;
         }) != null;
     }
@@ -614,10 +619,10 @@ public class EconomyServiceImpl implements EconomyService {
             return false;
         }
         return changeBalance(playerUuid, currencyId, getBalance(playerUuid, currencyId), b -> {
-            if (b.getBank() < amount) {
+            if (AmountFormat.isLess(b.getBank(), amount)) {
                 return false;
             }
-            b.setBank(b.getBank() - amount);
+            b.setBank(AmountFormat.sum(b.getBank(), -amount));
             return true;
         }) != null;
     }
@@ -633,7 +638,7 @@ public class EconomyServiceImpl implements EconomyService {
             return transferWithReceipt(from, to, amount);
         }
         if (!beginChange(amount) || amount <= 0 || from.equals(to)) {
-            return TransferReceipt.refused();
+            return isLastChangeInvalid() && Double.isFinite(amount) ? TransferReceipt.inexact() : TransferReceipt.refused();
         }
         TransferReceipt receipt = inTransaction(currencyDataOperator,
                 () -> transferBalances(from, to, amount, currencyId));
@@ -689,7 +694,7 @@ public class EconomyServiceImpl implements EconomyService {
             if (!def.isBankEnabled()) {
                 return false;
             }
-            if (amount < def.getMinDeposit()) {
+            if (AmountFormat.isLess(amount, def.getMinDeposit())) {
                 return false;
             }
         }
@@ -748,11 +753,14 @@ public class EconomyServiceImpl implements EconomyService {
 
     private static final ThreadLocal<Failure> lastFailure = ThreadLocal.withInitial(() -> Failure.NONE);
 
-    /** Reset the previous result even when this request is refused before reading a row. */
+    /**
+     * Reset the previous result even when this request is refused before reading a row. An amount too small
+     * for a balance to keep is invalid: it would be reported as moved, or set a balance to 0.
+     */
     private static boolean beginChange(double amount) {
-        boolean finite = Double.isFinite(amount);
-        lastFailure.set(finite ? Failure.NONE : Failure.INVALID);
-        return finite;
+        boolean usable = AmountFormat.isUsable(amount);
+        lastFailure.set(usable ? Failure.NONE : Failure.INVALID);
+        return usable;
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.ultikits.plugins.economy.service;
 
 import com.ultikits.plugins.economy.config.EconomyConfig;
 import com.ultikits.plugins.economy.entity.TreasuryEntity;
+import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
@@ -73,12 +74,12 @@ public class TaxService {
      * is added by the same conditional write, so an insert that was stored but reported an error is not
      * counted twice (UltiKits/UltiEconomy#108).
      *
-     * @return true when the amount was stored; false on overflow, non-finite input or repeated contention
+     * @return true when the amount was stored; false on overflow, an unusable amount or repeated contention
      * @throws RuntimeException when storage reports an error; the amount may have been stored
      */
     public boolean depositToTreasury(double amount, String currencyId) throws IllegalAccessException {
         lastWriteBusy.set(false);
-        if (!Double.isFinite(amount)) {
+        if (!AmountFormat.isUsable(amount)) {
             return false;
         }
         if (!(treasuryDataOperator instanceof Cached)) {
@@ -127,7 +128,7 @@ public class TaxService {
                 }
             }
             double read = existing.getBalance();
-            double balance = read + amount;
+            double balance = AmountFormat.sum(read, amount);
             if (!Double.isFinite(balance)) {
                 return false;
             }
@@ -153,13 +154,14 @@ public class TaxService {
 
     /**
      * Takes {@code amount} from the treasury of {@code currencyId}: false when there is no row or not
-     * enough in it. Conditional on the balance read, like {@link #depositToTreasury}; when the write does
-     * not apply the row is read again and the withdrawal decided again (it may now be unaffordable, or
-     * the row gone, UltiKits/UltiEconomy#42), at most {@link #MAX_WRITE_ATTEMPTS} times, then false.
+     * enough in it, or an amount too small for a balance to keep. Conditional on the balance read, like
+     * {@link #depositToTreasury}; when the write does not apply the row is read again and the withdrawal
+     * decided again (it may now be unaffordable, or the row gone, UltiKits/UltiEconomy#42), at most
+     * {@link #MAX_WRITE_ATTEMPTS} times, then false.
      */
     public boolean withdrawFromTreasury(double amount, String currencyId) throws IllegalAccessException {
         lastWriteBusy.set(false);
-        if (!Double.isFinite(amount)) {
+        if (!AmountFormat.isUsable(amount)) {
             return false;
         }
         try (var ignored = SqliteWrites.acquire(treasuryDataOperator)) {
@@ -177,10 +179,11 @@ public class TaxService {
             }
             TreasuryEntity entry = results.get(0);
             double read = entry.getBalance();
-            if (read < amount || !Double.isFinite(read - amount)) {
+            double balance = AmountFormat.sum(read, -amount);
+            if (AmountFormat.isLess(read, amount) || !Double.isFinite(balance)) {
                 return false;
             }
-            entry.setBalance(read - amount);
+            entry.setBalance(balance);
             if (treasuryDataOperator.updateIf(entry, balanceIs(read))) {
                 return true;
             }
