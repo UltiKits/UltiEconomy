@@ -193,6 +193,8 @@ The console lists the files. Stop the server, restore them from a backup or repa
 
 4.0.0 can still read balances, the treasury and money notes afterwards, but collects no wealth tax. On JSON storage it also starts with an unreadable balance file, whose owner can then get a second account with the starting balance. To undo collected tax or return to an older UltiTools as well, restore the whole backup, including player and world data. The [5.0.0 changelog](CHANGELOG.md) has the details, including the new SQLite and MySQL defaults.
 
+From 5.0.0 to 5.0.1, only replace this module's JAR and restart. On JSON storage, 5.0.1 does not start while a treasury file is damaged; see [Unreadable Balance Files On JSON Storage](#unreadable-balance-files-on-json-storage--json-存储中无法读取的余额文件).
+
 1. 停服，在同一时间点备份经济数据库（或 JSON 数据）、`plugins/UltiTools/` 以及玩家和世界数据。先把 UltiTools-API 更新到 7.8.0 或更高版本，再替换本模块的 JAR。
 2. 多台服务器共用一个 MySQL 数据库时，请全部停服、一起更新。做不到时，在全部升到 5.0.0 之前请关闭财富税，也不要改动 `config/currencies.yml`。
 3. 使用 JSON 存储时，先把数据文件夹中以 `.json` 结尾的副本移走。
@@ -201,6 +203,8 @@ The console lists the files. Stop the server, restore them from a backup or repa
 6. 财富税在你开启之前保持关闭。
 
 升级后，4.0.0 仍能读取余额、国库和纸币，但不收财富税。使用 JSON 存储时，它遇到无法读取的余额文件也会照常启动，文件的主人可能得到第二个只有初始金额的账户。若要撤销已收的税，或同时退回旧版 UltiTools，请还原整份备份，包括玩家和世界数据。详情见 [5.0.0 更新日志](CHANGELOG.md)，其中包括 SQLite 和 MySQL 的新默认值。
+
+从 5.0.0 升级到 5.0.1 只需更换本模块的 JAR 并重启。使用 JSON 存储时，如果国库文件已损坏，5.0.1 会拒绝启动，见[JSON 存储中无法读取的余额文件](#unreadable-balance-files-on-json-storage--json-存储中无法读取的余额文件)。
 
 ## Upgrading From 3.x / 从 3.x 升级
 
@@ -215,6 +219,7 @@ Rollback requires stopping the server and restoring the matched pre-upgrade JARs
 
 ## Version History / 版本历史
 
+- **5.0.1** - The whole balance shown can be spent; on JSON storage, a damaged treasury file stops the start / 显示出来的余额可以全部用光；使用 JSON 存储时，国库文件损坏会拒绝启动
 - **5.0.0** - Requires UltiTools-API 7.8.0. Optional wealth tax; safer primary-currency changes, money notes, transfers and Vault payments / 需要 UltiTools-API 7.8.0。新增可选的财富税；更换主货币、纸币、转账和 Vault 付款更安全
 - **4.0.0** - Requires UltiTools-API 7.1.0. Messages in each player's language / 需要 UltiTools-API 7.1.0。消息按玩家语言显示
 - **3.0.0** - One wallet for the primary currency; interest and `tax.enabled` take effect / 主货币只有一个钱包；利息和 `tax.enabled` 开始生效
