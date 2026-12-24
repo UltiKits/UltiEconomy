@@ -14,8 +14,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/eco treasury withdraw` had the same problem. Existing balances work at once: nothing has to be converted, and going back
   to 5.0.0 is possible. Money that is really missing is still refused: 0.196 does not pay 0.20.
   - A balance now keeps 6 decimals (5 from one billion on, 4 from 10 billion on). Small real amounts such as 0.003 interest
-    still add up. Anything beyond that is rounded down, so rounding never adds money to a balance. From 100 billion on
-    balances behave as in 5.0.0.
+    still add up. When a balance changes, decimals beyond that are rounded down. From 100 billion on balances behave as
+    in 5.0.0.
   - `/pay`, `/deposit` and `/withdraw` can now refuse amounts with that many decimals on very large balances: below 0.001
     from one billion on, below 0.01 from 10 billion on. For a taxed payment, what is left after tax counts.
   - A command amount with more decimals than that, such as `0.1234567`, is refused with `Invalid amount`. An amount below
@@ -31,8 +31,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **显示出来的余额现在在任何地方都能全部用光**（UltiKits/UltiEconomy#120）。在带小数的消费之后，显示 `$0.20` 的玩家正好花 0.20 时，
   可能被通过 Vault 扣款的其他插件、`/note` 和 `/eco take` 拒绝，`/eco treasury withdraw` 也有同样的问题。已有余额立即可用，不需要转换，
   也可以退回 5.0.0。真正不足的仍会拒绝：0.196 付不了 0.20。
-  - 余额现在保留 6 位小数（十亿起 5 位，一百亿起 4 位）。0.003 的利息这类真实的小额仍会累加。超出的部分向下舍去，
-    所以取整绝不会让余额变多。一千亿起与 5.0.0 相同。
+  - 余额现在保留 6 位小数（十亿起 5 位，一百亿起 4 位）。0.003 的利息这类真实的小额仍会累加。余额加减后超出的位数
+    向下舍去。一千亿起与 5.0.0 相同。
   - 余额特别大时，`/pay`、`/deposit`、`/withdraw` 现在可能拒绝小数位这么多的很小金额：十亿起是不足 0.001 的，一百亿起是不足 0.01 的。
     带税转账按税后金额算。
   - 命令中小数位更多的金额（例如 `0.1234567`）会提示“无效的金额”。小于 0.0000005 的金额在任何地方都会被拒绝，包括通过 Vault；
