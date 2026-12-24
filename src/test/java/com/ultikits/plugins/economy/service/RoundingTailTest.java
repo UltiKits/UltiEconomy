@@ -360,6 +360,169 @@ class RoundingTailTest extends LiveEconomy {
         }
     }
 
+    /**
+     * Rounding never adds money: every change of a balance ends at the exact result or less than one last kept
+     * decimal below it, and below one billion exactly at it.
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {1_000, 500_000_000, 999_999_000, 1_000_000_000, 9_999_999_000.0, 10_000_000_000.0,
+            20_000_000_000.0, 90_000_000_000.0})
+    void movingMoneyBackAndForthNeverGainsAnything(double size) throws Exception {
+        world.config.setTaxEnabled(false);
+        BigDecimal unit = unit(size);
+        Random random = new Random((long) size);
+        for (String currency : new String[]{"coins", "gems"}) {
+            UUID a = UUID.randomUUID();
+            UUID b = UUID.randomUUID();
+            seed(currency, a, size, size);
+            seed(currency, b, size, size);
+            TreasuryEntity chest = treasury.seed(TreasuryEntity.builder().currencyId(currency).balance(size).build());
+            when(player.getUniqueId()).thenReturn(a);
+            for (int i = 0; i < 400; i++) {
+                double amount = amount(random, unit);
+                switch (i % 5) {
+                    case 0 -> {
+                        // gems take no deposit under 1.00
+                        double deposit = "gems".equals(currency) ? 1 + amount : amount;
+                        step(currency, unit, a, b, () -> world.service.depositToBank(a, deposit, currency));
+                        step(currency, unit, a, b, () -> world.service.withdrawFromBank(a, deposit, currency));
+                    }
+                    case 1 -> {
+                        step(currency, unit, a, b, () -> world.service.transfer(a, b, amount, currency));
+                        step(currency, unit, a, b, () -> world.service.transfer(b, a, amount, currency));
+                    }
+                    case 2 -> {
+                        BigDecimal before = decimal(cash(currency, a));
+                        assertThat(world.service.takeCash(a, amount, currency)).isTrue();
+                        assertRounded(decimal(cash(currency, a)), before.subtract(decimal(amount)), unit);
+                        before = decimal(cash(currency, a));
+                        assertThat(world.service.addCash(a, amount, currency)).isTrue();
+                        assertRounded(decimal(cash(currency, a)), before.add(decimal(amount)), unit);
+                    }
+                    case 3 -> {
+                        if ("coins".equals(currency)) {
+                            BigDecimal before = decimal(cash(currency, a));
+                            assertThat(vault.withdrawPlayer(player, amount).transactionSuccess()).isTrue();
+                            assertRounded(decimal(vault.getBalance(player)), before.subtract(decimal(amount)), unit);
+                            before = decimal(vault.getBalance(player));
+                            assertThat(vault.depositPlayer(player, amount).transactionSuccess()).isTrue();
+                            assertRounded(decimal(vault.getBalance(player)), before.add(decimal(amount)), unit);
+                        }
+                    }
+                    default -> {
+                        BigDecimal before = decimal(taxes.getTreasuryBalance(currency));
+                        assertThat(taxes.withdrawFromTreasury(amount, currency)).isTrue();
+                        assertRounded(decimal(taxes.getTreasuryBalance(currency)), before.subtract(decimal(amount)), unit);
+                        before = decimal(taxes.getTreasuryBalance(currency));
+                        assertThat(taxes.depositToTreasury(amount, currency)).isTrue();
+                        assertRounded(decimal(taxes.getTreasuryBalance(currency)), before.add(decimal(amount)), unit);
+                    }
+                }
+            }
+            assertThat(total(currency, a, b).add(decimal(taxes.getTreasuryBalance(currency))))
+                    .isLessThanOrEqualTo(decimal(size).multiply(BigDecimal.valueOf(5)));
+            treasury.delById(chest.getId());
+        }
+    }
+
+    /** Payer, receiver and treasury together never hold more after a taxed payment than before it. */
+    @ParameterizedTest
+    @ValueSource(doubles = {1_000_000, 2_000_000_000.0, 20_000_000_000.0, 90_000_000_000.0})
+    void aTaxedPaymentBetweenLargeBalancesCreatesNoMoney(double size) {
+        world.config.setTaxEnabled(true);
+        world.config.setTransactionTaxRate(0.05);
+        BigDecimal unit = unit(size);
+        Random random = new Random((long) size);
+        treasury.seed(TreasuryEntity.builder().currencyId("coins").balance(size).build());
+        seed("coins", id, size, 0);
+        seed("coins", other, size, 0);
+        for (int i = 0; i < 500; i++) {
+            BigDecimal before = total("coins", id, other).add(decimal(taxes.getTreasuryBalance("coins")));
+            double amount = 0.02 + amount(random, unit);
+            boolean forth = i % 2 == 0;
+            assertThat(world.service.transfer(forth ? id : other, forth ? other : id, amount)).isTrue();
+            assertRounded(total("coins", id, other).add(decimal(taxes.getTreasuryBalance("coins"))), before,
+                    unit.multiply(BigDecimal.valueOf(3)));
+        }
+    }
+
+    /** Interest and tax in cents, and their usual parts of a cent, reach a large balance undiminished. */
+    @Test
+    void largeBalancesKeepTheInterestAndTaxTheyAreOwed() throws Exception {
+        world.config.setInterestRate(0.03);
+        world.config.setMaxInterest(-1);
+        seed("coins", id, 0, 2_000_000_000.13);
+        payInterest();
+        assertStored("coins", id, 0, 2_060_000_000.1339);
+
+        treasury.seed(TreasuryEntity.builder().currencyId("coins").balance(90_000_000_000.0).build());
+        for (int i = 0; i < 100; i++) {
+            assertThat(taxes.depositToTreasury(0.0005, "coins")).isTrue();
+        }
+        assertThat(taxes.getTreasuryBalance("coins")).isEqualTo(90_000_000_000.05);
+    }
+
+    /** What another plugin is told it can take, it can take. */
+    @Test
+    void hasAgreesWithTheWithdrawal() {
+        Random random = new Random(20261228);
+        for (int i = 0; i < 3000; i++) {
+            double balance = i % 7 == 0 ? 0 : random.nextInt(1_000_000) / Math.pow(10, 1 + random.nextInt(6));
+            double amount = i % 2 == 0 ? random.nextInt(20) / 1e7 : random.nextDouble() * balance * 2;
+            UUID who = UUID.randomUUID();
+            when(player.getUniqueId()).thenReturn(who);
+            seed("coins", who, balance, 0);
+            boolean has = vault.has(player, amount);
+            assertThat(vault.withdrawPlayer(player, amount).transactionSuccess())
+                    .as("%s from %s", amount, balance).isEqualTo(has);
+        }
+        assertThat(vault.has(player, -1)).isTrue();
+        assertThat(vault.has(player, -0.0000001)).isTrue();
+        assertThat(vault.has(player, Double.NaN)).isFalse();
+        assertThat(vault.has(player, Double.POSITIVE_INFINITY)).isFalse();
+    }
+
+    /** One movement inside a player's or between two players' wallets; it may be refused, but then changes nothing. */
+    private void step(String currency, BigDecimal unit, UUID a, UUID b, java.util.function.BooleanSupplier movement) {
+        BigDecimal before = total(currency, a, b);
+        if (movement.getAsBoolean()) {
+            assertRounded(total(currency, a, b), before, unit.multiply(BigDecimal.TWO));
+        } else {
+            assertThat(world.service.isLastChangeBusy()).isFalse();
+            assertThat(total(currency, a, b)).isEqualByComparingTo(before);
+        }
+    }
+
+    private BigDecimal total(String currency, UUID a, UUID b) {
+        return decimal(cash(currency, a)).add(decimal(bank(currency, a)))
+                .add(decimal(cash(currency, b))).add(decimal(bank(currency, b)));
+    }
+
+    private static void assertRounded(BigDecimal stored, BigDecimal exact, BigDecimal allowed) {
+        BigDecimal lost = exact.subtract(stored);
+        assertThat(lost).as("money created").isGreaterThanOrEqualTo(BigDecimal.ZERO);
+        if (allowed.signum() == 0) {
+            assertThat(lost).isZero();
+        } else {
+            assertThat(lost).isLessThan(allowed);
+        }
+    }
+
+    /** The last decimal a balance around {@code size} keeps; 0 while six decimals hold every amount in these tests. */
+    private static BigDecimal unit(double size) {
+        return size < 999_000_000 ? BigDecimal.ZERO : new BigDecimal(size < 9_999_000_000.0 ? "0.00001" : "0.0001");
+    }
+
+    /** With two to six decimals, from below the last kept decimal up to thousands. */
+    private static double amount(Random random, BigDecimal unit) {
+        int scale = 2 + random.nextInt(5);
+        long most = (long) Math.pow(10, 1 + random.nextInt(scale + 1));
+        BigDecimal amount = BigDecimal.valueOf(1 + random.nextLong(most), scale);
+        // Half of the last kept decimal, where the direction of rounding matters most.
+        return (random.nextInt(3) == 0 && unit.signum() > 0
+                ? amount.setScale(2, RoundingMode.UP).add(unit.divide(BigDecimal.TWO)) : amount).doubleValue();
+    }
+
     private void payInterest() {
         EconomyFixtures.interest(world.plugin, world.service, world.config, world.accounts, world.balances,
                 world.currencies).distributeInterest();

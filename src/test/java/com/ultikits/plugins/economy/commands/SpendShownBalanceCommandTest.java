@@ -19,6 +19,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** UltiKits/UltiEconomy#120 through the commands, on wallets and a treasury that 5.0.0 left 0.00000000000000002 short. */
@@ -90,6 +92,24 @@ class SpendShownBalanceCommandTest {
         message("economy.treasury.withdrawn", amount(symbol + "0.20"));
         assertThat(module.getDataOperator(TreasuryEntity.class).query().where("currency_id").eq(currency).list())
                 .singleElement().satisfies(row -> assertThat(row.getBalance()).isEqualTo(0.0));
+    }
+
+    /** Turning cash into notes and back never leaves more than there was. */
+    @ParameterizedTest
+    @CsvSource({"1000, 0", "5000000000, 0.00001", "50000000000, 0.0001"})
+    void aNoteAndItsRedemptionNeverGainAnything(double balance, BigDecimal unit, ServerMock server) {
+        assertThat(economy.setCash(player.getUniqueId(), balance)).isTrue();
+        BigDecimal before = BigDecimal.valueOf(balance);
+        for (int i = 1; i <= 60; i++) {
+            BigDecimal value = BigDecimal.valueOf(i, 2 + i % 5).add(i % 2 == 0 ? unit.divide(BigDecimal.TWO) : BigDecimal.ZERO);
+            dispatch(server, "note " + value.toPlainString());
+            dispatch(server, "note redeem");
+            BigDecimal after = BigDecimal.valueOf(cash("coins"));
+            assertThat(player.getInventory().isEmpty()).isTrue();
+            assertThat(after).isLessThanOrEqualTo(before)
+                    .isGreaterThanOrEqualTo(before.subtract(unit.multiply(BigDecimal.TWO)));
+            before = after;
+        }
     }
 
     private double cash(String currency) {

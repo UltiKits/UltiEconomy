@@ -99,11 +99,13 @@ than 6 decimals, and `0.0000001`, which would become 0.
 Every sum and comparison of money goes through `AmountFormat#clean`, `#sum` and `#isLess`
 (UltiKits/UltiEconomy#120): cash and bank in both kinds of wallet, Vault, notes, the admin commands,
 transfers and their tax, interest, the wealth tax, the treasury and the bank maximum. The number read
-from storage and the incoming amount are first rounded to what they stand for, and so is the result
-before it is stored: 6 decimals, 5 from 1,000,000,000 and 4 from 10,000,000,000 on. That removes the
+from storage and the incoming amount are first rounded to the nearest number they stand for: 6 decimals,
+5 from 1,000,000,000 and 4 from 10,000,000,000 on. The exact sum is then rounded down to the decimals a
+balance of its size keeps, so a change can end less than one last kept decimal below the exact result and
+never above it. Together this removes the
 tail binary arithmetic leaves (0.19999999999999998 is 0.2) and keeps a real part of a cent (0.196).
 A tail stored by an earlier version is corrected when its balance is next changed; nothing is migrated.
-From 100,000,000,000 (100 billion) on a number is left as it is. The conditional write compares the
+From 100,000,000,000 (100 billion) on a number is left as it is, as in 5.0.0. The conditional write compares the
 number as stored. An amount that rounds to 0 without being 0 is refused as invalid by every change,
 Vault included, and interest that rounds to 0 is not paid.
 
@@ -130,8 +132,9 @@ balances must each change by the parsed amount received by the service, rounded 
 Amounts above. If either balance would end up more
 than 1% of the amount, or more than 0.0001, away from the exact result, or would overflow, the
 player sees `Invalid amount` in English and both balances stay unchanged (#102). In practice that
-is a balance too large to hold the change, or an amount below one cent with 5 or more decimals and a
-balance of 10,000,000,000 (10 billion) or more. From about
+is a balance too large to hold the change, or a change with more decimals than the balance keeps that is
+below 0.001 on a balance of 1,000,000,000 (one billion) or more, or below 0.01 on one of 10,000,000,000
+(10 billion) or more. From about
 1,000,000,000,000 (one trillion), a balance with a rounding tail can be refused for an ordinary amount
 too; another amount may work.
 
@@ -168,8 +171,11 @@ primary-currency mapping only, the same asymmetry as Deposit above.
 For both primary and named currencies, the full debit and the after-tax credit must each reach
 the stored balance under the same rule as a deposit (see Deposit above). If either would not, the
 sender sees `Invalid amount` and neither wallet changes (#93). The tax is rounded to the decimals the
-amount keeps, and the receiver is credited the amount less that same number, so below 100 billion the
-two add up to exactly the amount (#120).
+amount keeps, and the receiver is due the amount less that same number, so below 100 billion the two
+numbers on the receipt add up to exactly the amount (#120). The balances they are added to are rounded
+down as under Amounts: from 1,000,000,000 on, a wallet or the treasury can rise by less than one last
+kept decimal under its number. After tax the credit can have more decimals than the amount sent and is
+below it, so the limits under Deposit apply to what is left after tax.
 
 `PayCommand` — class-level `@CmdExecutor(permission = "ultieconomy.pay", alias = {"pay"})`.
 Refuses a zero/negative amount, an offline target, and self-payment; the transfer itself is
@@ -273,7 +279,7 @@ registration row — plus the matching unload-time Vault and PlaceholderAPI dere
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultieconomy.vault.register | Register `VaultEconomyProvider` as the server's Vault `Economy` service at `ServicePriority.Normal`, only if the `Vault` plugin is present — the hard dependency declared in `plugin.yml`, so in practice this always runs. For existing accounts, both signs of zero succeed without a write on OfflinePlayer deposits and withdrawals. Negative and non-finite amounts fail (#74). Currency formatting drops the tail binary arithmetic leaves (301.09999999999997 is 301.10, #119) and then truncates to two decimal places for Vault and both service overloads, so a real part of a cent is never shown as a whole one (#77). `getBalance` returns the balance without that tail, and `has` and withdrawals accept the whole shown balance (#120); a response names the rounded amount that was moved. An amount that is not 0 but rounds to 0 fails as invalid. Successful deposits and withdrawals report the balance from the conditional write (#79) | event | install/enable this module with Vault present | n/a | n/a | internal | none | UltiEconomy#registerSelf |
+| ultieconomy.vault.register | Register `VaultEconomyProvider` as the server's Vault `Economy` service at `ServicePriority.Normal`, only if the `Vault` plugin is present — the hard dependency declared in `plugin.yml`, so in practice this always runs. For existing accounts, both signs of zero succeed without a write on OfflinePlayer deposits and withdrawals. Negative and non-finite amounts fail (#74). Currency formatting drops the tail binary arithmetic leaves (301.09999999999997 is 301.10, #119) and then truncates to two decimal places for Vault and both service overloads, so a real part of a cent is never shown as a whole one (#77). `getBalance` returns the balance without that tail, and `has` and withdrawals accept the whole shown balance (#120), and `has` is `false` for a positive amount that rounds to 0, which a withdrawal refuses; a response names the rounded amount that was moved. An amount that is not 0 but rounds to 0 fails as invalid. Successful deposits and withdrawals report the balance from the conditional write (#79) | event | install/enable this module with Vault present | n/a | n/a | internal | none | UltiEconomy#registerSelf |
 | ultieconomy.vault.create-account | For either OfflinePlayer overload, only the caller that inserts the primary account returns `true`. A concurrent loser or a later call returns `false` (#86). | persistence | Vault `Economy#createPlayerAccount` | n/a | n/a | internal | detailed | VaultEconomyProvider#createPlayerAccount, EconomyServiceImpl#createAccountIfAbsent |
 | ultieconomy.placeholder.register | Register `EconomyPlaceholderExpansion` with PlaceholderAPI, only if the `PlaceholderAPI` plugin is present (soft dependency). The expansion class lives outside the package the framework scans at load (`com.ultikits.plugins.placeholderapi.economy`), so a server without PlaceholderAPI loads the module with no class-load error (UltiKits/UltiEconomy#20, fixed; earlier versions logged a `NoClassDefFoundError` and a skipped-class summary at every boot without PlaceholderAPI) | event | install/enable this module with PlaceholderAPI present | n/a | n/a | internal | none | UltiEconomy#registerSelf |
 | ultieconomy.placeholder.unregister | When this module unloads (for example `/upm uninstall UltiTools-Economy` at runtime), unregister the `EconomyPlaceholderExpansion` it registered and forget it, after the Vault deregistration; null-guarded, so a module that never registered one (no PlaceholderAPI) makes no call (UltiKits/UltiEconomy#23, fixed; earlier versions kept the expansion registered, answering `%ultieconomy_...%` from the unloaded module until a restart) | event | unload this module with PlaceholderAPI present | n/a | n/a | internal | none | UltiEconomy#onUnregister |

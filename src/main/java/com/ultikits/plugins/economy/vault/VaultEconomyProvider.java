@@ -173,7 +173,8 @@ public class VaultEconomyProvider implements Economy {
 
     @Override
     public boolean has(OfflinePlayer player, double amount) {
-        return getBalance(player) >= AmountFormat.clean(amount);
+        // An amount too small for any balance is refused by the withdrawal, so has() must not promise it.
+        return (amount < 0 || AmountFormat.isUsable(amount)) && getBalance(player) >= AmountFormat.clean(amount);
     }
 
     @Override
