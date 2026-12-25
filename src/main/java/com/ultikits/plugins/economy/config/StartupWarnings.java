@@ -60,9 +60,10 @@ public final class StartupWarnings {
         String file = config.getConfigFilePath();
         if (config.isInterestEnabled()) {
             double cap = config.getMaxInterest();
+            Arg capValue = Arg.string("cap", String.valueOf(cap));
             Text capText = cap > 0
-                    ? Text.of(messages.key("economy.warn.interest_cap"), Arg.string("cap", String.valueOf(cap)))
-                    : Text.of(messages.key("economy.warn.interest_no_cap"));
+                    ? Text.of(messages.key("economy.warn.interest_cap"), capValue)
+                    : Text.of(messages.key("economy.warn.interest_no_cap"), capValue);
             Arg[] terms = {Arg.string("file", String.valueOf(file)), Arg.string("interval", String.valueOf(config.getInterestInterval())), Arg.string("rate", String.valueOf(config.getInterestRate())), Arg.text("cap", capText), Arg.string("module", String.valueOf(RUNTIME_NAME))};
             // Without the bank the primary currency earns nothing (UltiKits/UltiEconomy#132).
             logger.warn(config.isBankEnabled()

@@ -195,6 +195,21 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
             assertThat(warnings.get(0)).contains("no cap");
         }
 
+        @ParameterizedTest
+        @CsvSource({"true,-1,en", "true,0,en", "true,-1,zh", "false,-1,en", "false,0,en", "false,-1,zh"})
+        @DisplayName("without a cap the warning shows the value of max-interest, whether the bank is on or off")
+        void interestWarningShowsTheMissingCap(boolean bank, double maxInterest, String language) {
+            EconomyConfig config = new EconomyConfig();
+            config.setInterestEnabled(true);
+            config.setBankEnabled(bank);
+            config.setMaxInterest(maxInterest);
+
+            assertThat(warningsMentioning("interest.enabled", bootWith(config, new YamlConfiguration(), language)))
+                    .singleElement().asString()
+                    .contains("interest.max-interest = " + maxInterest + " ")
+                    .doesNotContain("<");
+        }
+
         @Test
         @DisplayName("interest.enabled: true describes the primary currency's one wallet, in both languages (UltiKits/UltiEconomy#25)")
         void interestWarningDescribesOneWallet() {

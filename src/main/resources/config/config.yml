@@ -9,8 +9,7 @@ currency-symbol: '$'
 
 # Bank settings / 银行设置
 bank:
-  # Enable the bank for the primary currency; while it is false, balances already in the bank are kept but earn no interest
-  # 启用主货币的银行功能；为 false 时，已存入银行的余额保留，但不产生利息
+  # Enable the bank for the primary currency; while it is false, balances already in the bank are kept but earn no interest / 启用主货币的银行功能；为 false 时，已存入银行的余额保留，但不产生利息
   enabled: true
   # Minimum deposit amount / 最低存款金额
   min-deposit: 100.0

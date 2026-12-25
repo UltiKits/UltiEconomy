@@ -25,6 +25,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - 启动时关于利息的警告，以及 `config/config.yml` 中 `bank.enabled` 和 `interest.enabled` 的注释已写明这一点。
     旧版本写入的注释会在下次启动时更新，你设置的值和自己写的备注不变。
 
+### Fixed
+
+- With `interest.max-interest: -1` or `0` (no limit), the start-up warning about interest shows that value instead of `<cap>`.
+- `interest.max-interest` 为 `-1` 或 `0`（不设上限）时，启动时关于利息的警告会显示该值，不再显示 `<cap>`。
+
 ## [5.0.2] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. When updating from a version before 5.0.1, first read each of these changelog
