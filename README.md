@@ -223,29 +223,31 @@ From 5.0.0, 5.0.1 or 5.0.2 to 5.0.3, stop the server, make a backup, replace thi
 
 ### Backing Up And Restoring / 备份与还原
 
-Stop the server before you copy anything, and copy everything while it is stopped: `plugins/UltiTools/`, the module JARs, and the player and world data, because money notes are items in player and world data. If several servers share the database, stop all of them.
+Stop the server before you copy anything, and copy everything while it is stopped: the UltiTools-API JAR in `plugins/`, the whole folder `plugins/UltiTools/` with the module JARs in it, and the player and world data, because money notes are items in player and world data. If several servers share the database, stop all of them.
 
 - **SQLite:** the database is `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`. If `UltiTools-Economy.db-wal` or `UltiTools-Economy.db-shm` is still there after the server has stopped, copy it together with the database.
 - **JSON:** copy the whole folder `plugins/UltiTools/data/`, including hidden files.
-- **MySQL:** the balances are not in these folders. Export the database separately, for example with `mysqldump`.
+- **MySQL:** the balances are not in these folders. Export the whole database separately, for example with `mysqldump`.
 
-To restore, stop the server and use files from the same backup only:
+To restore, stop the server (with a shared database, all servers that use it) and use files from the same backup only:
 
 - **SQLite:** first move the current `UltiTools-Economy.db`, `UltiTools-Economy.db-wal` and `UltiTools-Economy.db-shm` away, then put the files of the backup in place. A leftover `-wal` file can bring newer changes back into the restored database.
+- **UltiTools-API:** to go back to an older version, put its JAR back into `plugins/` and move the newer one away.
 - **Folders:** replace each folder as a whole. Do not copy a backup over an existing folder: files that are newer than the backup would stay.
-- **MySQL:** import the export.
+- **MySQL:** first export the current data to a separate file as well. Then import the backup into an empty database: tables that are not in the backup would otherwise stay with their newer data. Data of other plugins in the same database goes back to the backup too.
 
-复制任何东西之前先停服，并在停服期间全部复制完：`plugins/UltiTools/`、各模块的 JAR，以及玩家和世界数据，因为纸币是存在玩家和世界数据里的物品。多台服务器共用数据库时，请全部停服。
+复制任何东西之前先停服，并在停服期间全部复制完：`plugins/` 中的 UltiTools-API JAR、整个 `plugins/UltiTools/` 文件夹（各模块的 JAR 也在其中），以及玩家和世界数据，因为纸币是存在玩家和世界数据里的物品。多台服务器共用数据库时，请全部停服。
 
 - **SQLite：** 数据库是 `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`。停服后如果还有 `UltiTools-Economy.db-wal` 或 `UltiTools-Economy.db-shm`，要和数据库文件一起复制。
 - **JSON：** 复制整个 `plugins/UltiTools/data/` 文件夹，包括隐藏文件。
-- **MySQL：** 余额不在这些文件夹里，请另外导出数据库，例如用 `mysqldump`。
+- **MySQL：** 余额不在这些文件夹里，请另外导出整个数据库，例如用 `mysqldump`。
 
-还原时先停服，并且只用同一份备份里的文件：
+还原时先停服（多台服务器共用数据库时，全部停服），并且只用同一份备份里的文件：
 
 - **SQLite：** 先移走现有的 `UltiTools-Economy.db`、`UltiTools-Economy.db-wal` 和 `UltiTools-Economy.db-shm`，再放入备份的文件。留下的 `-wal` 文件可能把较新的改动带回还原后的数据库。
+- **UltiTools-API：** 要退回旧版本时，把旧的 JAR 放回 `plugins/`，并移走较新的 JAR。
 - **文件夹：** 整个替换，不要把备份覆盖到现有文件夹上，否则比备份新的文件会留下来。
-- **MySQL：** 导入之前导出的数据。
+- **MySQL：** 先把现有数据也另外导出一份，再把备份导入到空的数据库；否则备份里没有的表会带着较新的数据留下来。同一数据库中其他插件的数据也会一起回到备份时的状态。
 
 ## Upgrading From 3.x / 从 3.x 升级
 
