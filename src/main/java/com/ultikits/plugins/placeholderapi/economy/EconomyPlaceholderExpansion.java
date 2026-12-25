@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * UltiEconomy's PlaceholderAPI expansion ({@code %ultieconomy_...%}).
@@ -22,6 +23,8 @@ import java.util.List;
  * (UltiKits/UltiEconomy#20).
  */
 public class EconomyPlaceholderExpansion extends PlaceholderExpansion {
+
+    private static final List<String> CURRENCY_TYPES = List.of("cash", "bank", "total", "cash_formatted", "rank");
 
     private final EconomyService economyService;
     private final LeaderboardService leaderboardService;
@@ -66,20 +69,22 @@ public class EconomyPlaceholderExpansion extends PlaceholderExpansion {
             return "";
         }
 
-        String param = params.toLowerCase();
-
-        // Check for currency-prefixed placeholders: <currencyId>_<type>
+        // Check for currency-prefixed placeholders: <currencyId>_<type>. The type is read from the end, because
+        // an id may contain underscores itself. No type ends in "_" and another type, so there is one reading.
         if (currencyManager != null) {
-            int underscoreIndex = param.indexOf('_');
-            if (underscoreIndex > 0) {
-                String possibleCurrency = param.substring(0, underscoreIndex);
-                String suffix = param.substring(underscoreIndex + 1);
-                if (currencyManager.hasCurrency(possibleCurrency)) {
-                    return handleCurrencyPlaceholder(player, possibleCurrency, suffix);
+            for (String type : CURRENCY_TYPES) {
+                int idLength = params.length() - type.length() - 1;
+                if (idLength > 0 && params.charAt(idLength) == '_'
+                        && params.regionMatches(true, idLength + 1, type, 0, type.length())) {
+                    String currencyId = configuredId(params.substring(0, idLength));
+                    if (currencyId != null) {
+                        return handleCurrencyPlaceholder(player, currencyId, type);
+                    }
                 }
             }
         }
 
+        String param = params.toLowerCase(Locale.ROOT);
         switch (param) {
             case "cash":
                 return AmountFormat.plain(economyService.getCash(player.getUniqueId()));
@@ -95,6 +100,15 @@ public class EconomyPlaceholderExpansion extends PlaceholderExpansion {
             default:
                 return handleTopPlaceholder(param);
         }
+    }
+
+    /** The exact id; else the lowercase one, so that any spelling of a lowercase id works. Null when neither exists. */
+    private String configuredId(String typed) {
+        if (currencyManager.hasCurrency(typed)) {
+            return typed;
+        }
+        String lowercase = typed.toLowerCase(Locale.ROOT);
+        return currencyManager.hasCurrency(lowercase) ? lowercase : null;
     }
 
     private String handleCurrencyPlaceholder(OfflinePlayer player, String currencyId, String type) {
