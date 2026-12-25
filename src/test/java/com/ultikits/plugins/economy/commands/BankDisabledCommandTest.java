@@ -35,7 +35,9 @@ class BankDisabledCommandTest {
         var account = economy.getOrCreateAccount(uuid, player.getName());
         var messages = module.getBeanRegistry().getBean(Messages.class);
 
-        for (String command : new String[]{"bank", "deposit 100", "withdraw 100"}) {
+        for (String command : new String[]{"bank", "deposit 100", "withdraw 100",
+                "bank coins", "deposit 100 coins", "withdraw 100 coins", "deposit abc", "deposit abc coins",
+                "withdraw 0", "withdraw 0 coins", "deposit 1", "deposit 1 coins"}) {
             assertThat(server.dispatchCommand(player, command)).isTrue();
             new MessageAssertions(messages).assertMessage(player, messages.key("economy.error.bank_disabled"));
             assertThat(player.nextComponentMessage()).isNull();

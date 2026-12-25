@@ -43,7 +43,29 @@ public class DepositCommand extends BaseCommandExecutor {
     @CmdMapping(format = "<amount>")
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void onDeposit(@CmdSender Player player, @CmdParam("amount") String amountStr) {
-        if (!config.isBankEnabled()) {
+        deposit(player, amountStr, economyService.getPrimaryCurrencyId(), config.isBankEnabled(), config.getMinDeposit());
+    }
+
+    @CmdMapping(format = "<amount> <currency>")
+    @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
+    public void onDepositCurrency(
+            @CmdSender Player player,
+            @CmdParam("amount") String amountStr,
+            @CmdParam("currency") String currencyId) {
+        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, player, currencyId);
+        if (currency == null) {
+            return;
+        }
+        if (currency.isPrimary()) {
+            // config.yml, not currencies.yml, holds the primary currency's bank settings.
+            onDeposit(player, amountStr);
+            return;
+        }
+        deposit(player, amountStr, currency.getId(), currency.isBankEnabled(), currency.getMinDeposit());
+    }
+
+    private void deposit(Player player, String amountStr, String currencyId, boolean bankEnabled, double minimum) {
+        if (!bankEnabled) {
             EconomyText.send(messages, player, "economy.error.bank_disabled");
             return;
         }
@@ -61,19 +83,18 @@ public class DepositCommand extends BaseCommandExecutor {
             return;
         }
 
-        double minimum = config.getMinDeposit();
         if (amount < minimum) {
             // A two-decimal suggestion must meet the exact configured minimum.
             double suggested = Double.isFinite(minimum)
                     ? BigDecimal.valueOf(minimum).setScale(2, RoundingMode.CEILING).doubleValue() : minimum;
-            String minFormatted = economyService.formatAmount(suggested);
+            String minFormatted = economyService.formatAmount(suggested, currencyId);
             EconomyText.send(messages, player, "economy.deposit.below_minimum", Arg.component("amount", LegacyConfigText.text(minFormatted)));
             return;
         }
 
-        boolean success = economyService.depositToBank(player.getUniqueId(), amount);
+        boolean success = economyService.depositToBank(player.getUniqueId(), amount, currencyId);
         if (success) {
-            String formatted = economyService.formatAmount(amount);
+            String formatted = economyService.formatAmount(amount, currencyId);
             EconomyText.send(messages, player, "economy.deposit.success", Arg.component("amount", LegacyConfigText.text(formatted)));
         } else if (economyService.isLastChangeInvalid()) {
             EconomyText.send(messages, player, "economy.error.invalid_amount");
@@ -84,43 +105,6 @@ public class DepositCommand extends BaseCommandExecutor {
             EconomyText.send(messages, player, "economy.deposit.bank_full");
         } else {
             EconomyText.send(messages, player, "economy.error.insufficient_balance");
-        }
-    }
-
-    @CmdMapping(format = "<amount> <currency>")
-    @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
-    public void onDepositCurrency(
-            @CmdSender Player player,
-            @CmdParam("amount") String amountStr,
-            @CmdParam("currency") String currencyId) {
-
-        double amount;
-        try {
-            amount = CommandAmount.parse(amountStr);
-        } catch (NumberFormatException e) {
-            EconomyText.send(messages, player, "economy.error.invalid_amount");
-            return;
-        }
-
-        if (amount <= 0) {
-            EconomyText.send(messages, player, "economy.error.amount_not_positive");
-            return;
-        }
-
-        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, player, currencyId);
-        if (currency == null) {
-            return;
-        }
-        String resolvedId = currency.getId();
-
-        boolean success = economyService.depositToBank(player.getUniqueId(), amount, resolvedId);
-        if (success) {
-            String formatted = economyService.formatAmount(amount, resolvedId);
-            EconomyText.send(messages, player, "economy.deposit.success", Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, player, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.insufficient_balance");
         }
     }
 

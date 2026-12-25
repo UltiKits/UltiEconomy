@@ -75,6 +75,14 @@ public class WithdrawCommand extends BaseCommandExecutor {
             @CmdSender Player player,
             @CmdParam("amount") String amountStr,
             @CmdParam("currency") String currencyId) {
+        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, player, currencyId);
+        if (currency == null) {
+            return;
+        }
+        if (currency.isPrimary()) {
+            onWithdraw(player, amountStr);
+            return;
+        }
 
         double amount;
         try {
@@ -89,10 +97,6 @@ public class WithdrawCommand extends BaseCommandExecutor {
             return;
         }
 
-        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, player, currencyId);
-        if (currency == null) {
-            return;
-        }
         String resolvedId = currency.getId();
 
         boolean success = economyService.withdrawFromBank(player.getUniqueId(), amount, resolvedId);

@@ -62,6 +62,11 @@ public class BankCommand extends BaseCommandExecutor {
             EconomyText.send(messages, player, "economy.error.currency_not_found");
             return;
         }
+        // Another currency's closed bank still pays out, so what is left in it stays visible.
+        if (currency.isPrimary() && !config.isBankEnabled()) {
+            EconomyText.send(messages, player, "economy.error.bank_disabled");
+            return;
+        }
 
         double bank = economyService.getBank(player.getUniqueId(), currency.getId());
         String formatted = economyService.formatAmount(bank, currency.getId());
