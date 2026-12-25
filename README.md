@@ -199,7 +199,7 @@ The console lists the files. Stop the server, restore them from a backup or repa
 
 ## Upgrading To 5.0.0 / 升级到 5.0.0
 
-1. Stop the server and back up the economy database (or JSON data), `plugins/UltiTools/`, and player and world data from the same moment. Update UltiTools-API to 7.8.0 or later, then replace this module's JAR.
+1. Stop the server and back up the economy database (or JSON data), `plugins/UltiTools/`, and player and world data from the same moment ([how](#backing-up-and-restoring--备份与还原)). Update UltiTools-API to 7.8.0 or later, then replace this module's JAR.
 2. If several servers share one MySQL database, stop and update all of them together. If you cannot, keep the wealth tax off and `config/currencies.yml` unchanged until all run 5.0.0.
 3. On JSON storage, move copies ending in `.json` out of the data folders first.
 4. Do not change the primary currency in this restart. If this server ever ran 2.0.0, also when it now runs 3.0.0 or 4.0.0, it may not start until you add `account-currency`. No balance changes. Who needs it and how to check: [Changing The Primary Currency](#changing-the-primary-currency--更换主货币).
@@ -208,9 +208,9 @@ The console lists the files. Stop the server, restore them from a backup or repa
 
 4.0.0 can still read balances, the treasury and money notes afterwards, but collects no wealth tax. On JSON storage it also starts with an unreadable balance file, whose owner can then get a second account with the starting balance. To undo collected tax or return to an older UltiTools as well, restore the whole backup, including player and world data. The [5.0.0 changelog](CHANGELOG.md) has the details, including the new SQLite and MySQL defaults.
 
-From 5.0.0 or 5.0.1 to 5.0.2, only replace this module's JAR and restart. From an earlier version directly to 5.0.2, follow the steps for 5.0.0 above. On JSON storage, 5.0.1 and later do not start while a treasury file is damaged; see [Unreadable Balance Files On JSON Storage](#unreadable-balance-files-on-json-storage--json-存储中无法读取的余额文件).
+From 5.0.0, 5.0.1 or 5.0.2 to 5.0.3, stop the server, make a backup, replace this module's JAR and start again. With `bank.enabled: false`, 5.0.3 pays no interest on the primary currency; to keep paying it, set `bank.enabled: true`. From an earlier version directly to 5.0.3, follow the steps for 5.0.0 above. On JSON storage, 5.0.1 and later do not start while a treasury file is damaged; see [Unreadable Balance Files On JSON Storage](#unreadable-balance-files-on-json-storage--json-存储中无法读取的余额文件).
 
-1. 停服，在同一时间点备份经济数据库（或 JSON 数据）、`plugins/UltiTools/` 以及玩家和世界数据。先把 UltiTools-API 更新到 7.8.0 或更高版本，再替换本模块的 JAR。
+1. 停服，在同一时间点备份经济数据库（或 JSON 数据）、`plugins/UltiTools/` 以及玩家和世界数据（[做法](#backing-up-and-restoring--备份与还原)）。先把 UltiTools-API 更新到 7.8.0 或更高版本，再替换本模块的 JAR。
 2. 多台服务器共用一个 MySQL 数据库时，请全部停服、一起更新。做不到时，在全部升到 5.0.0 之前请关闭财富税，也不要改动 `config/currencies.yml`。
 3. 使用 JSON 存储时，先把数据文件夹中以 `.json` 结尾的副本移走。
 4. 不要在这次重启里更换主货币。服务器曾运行过 2.0.0 的，即使现在是 3.0.0 或 4.0.0，也可能要加入 `account-currency` 才能启动；余额不会改动。哪些服务器需要、怎么查看，见[更换主货币](#changing-the-primary-currency--更换主货币)。
@@ -219,7 +219,35 @@ From 5.0.0 or 5.0.1 to 5.0.2, only replace this module's JAR and restart. From a
 
 升级后，4.0.0 仍能读取余额、国库和纸币，但不收财富税。使用 JSON 存储时，它遇到无法读取的余额文件也会照常启动，文件的主人可能得到第二个只有初始金额的账户。若要撤销已收的税，或同时退回旧版 UltiTools，请还原整份备份，包括玩家和世界数据。详情见 [5.0.0 更新日志](CHANGELOG.md)，其中包括 SQLite 和 MySQL 的新默认值。
 
-从 5.0.0 或 5.0.1 升级到 5.0.2 只需更换本模块的 JAR 并重启。从更早的版本直接升级到 5.0.2 时，请照上面“升级到 5.0.0”的步骤做。使用 JSON 存储时，如果国库文件已损坏，5.0.1 及之后的版本会拒绝启动，见[JSON 存储中无法读取的余额文件](#unreadable-balance-files-on-json-storage--json-存储中无法读取的余额文件)。
+从 5.0.0、5.0.1 或 5.0.2 升级到 5.0.3：停服、备份、更换本模块的 JAR，再启动。`bank.enabled: false` 时，5.0.3 不再发放主货币的利息；要继续发放，请设置 `bank.enabled: true`。从更早的版本直接升级到 5.0.3 时，请照上面“升级到 5.0.0”的步骤做。使用 JSON 存储时，如果国库文件已损坏，5.0.1 及之后的版本会拒绝启动，见[JSON 存储中无法读取的余额文件](#unreadable-balance-files-on-json-storage--json-存储中无法读取的余额文件)。
+
+### Backing Up And Restoring / 备份与还原
+
+Stop the server before you copy anything, and copy everything while it is stopped: the UltiTools-API JAR in `plugins/`, the whole folder `plugins/UltiTools/` with the module JARs in it, and the player and world data, because money notes are items in player and world data. If several servers share the database, stop all of them.
+
+- **SQLite:** the database is `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`. If `UltiTools-Economy.db-wal` or `UltiTools-Economy.db-shm` is still there after the server has stopped, copy it together with the database.
+- **JSON:** copy the whole folder `plugins/UltiTools/data/`, including hidden files.
+- **MySQL:** the balances are not in these folders. Export the whole database separately, for example with `mysqldump`.
+
+To restore, stop the server (with a shared database, all servers that use it) and use files from the same backup only:
+
+- **SQLite:** first move the current `UltiTools-Economy.db`, `UltiTools-Economy.db-wal` and `UltiTools-Economy.db-shm` away, then put the files of the backup in place. A leftover `-wal` file can bring newer changes back into the restored database.
+- **UltiTools-API:** to go back to an older version, put its JAR back into `plugins/` and move the newer one away.
+- **Folders:** replace each folder as a whole. Do not copy a backup over an existing folder: files that are newer than the backup would stay.
+- **MySQL:** first export the current data to a separate file as well. Then import the backup into an empty database: tables that are not in the backup would otherwise stay with their newer data. Data of other plugins in the same database goes back to the backup too.
+
+复制任何东西之前先停服，并在停服期间全部复制完：`plugins/` 中的 UltiTools-API JAR、整个 `plugins/UltiTools/` 文件夹（各模块的 JAR 也在其中），以及玩家和世界数据，因为纸币是存在玩家和世界数据里的物品。多台服务器共用数据库时，请全部停服。
+
+- **SQLite：** 数据库是 `plugins/UltiTools/sqliteDB/UltiTools-Economy.db`。停服后如果还有 `UltiTools-Economy.db-wal` 或 `UltiTools-Economy.db-shm`，要和数据库文件一起复制。
+- **JSON：** 复制整个 `plugins/UltiTools/data/` 文件夹，包括隐藏文件。
+- **MySQL：** 余额不在这些文件夹里，请另外导出整个数据库，例如用 `mysqldump`。
+
+还原时先停服（多台服务器共用数据库时，全部停服），并且只用同一份备份里的文件：
+
+- **SQLite：** 先移走现有的 `UltiTools-Economy.db`、`UltiTools-Economy.db-wal` 和 `UltiTools-Economy.db-shm`，再放入备份的文件。留下的 `-wal` 文件可能把较新的改动带回还原后的数据库。
+- **UltiTools-API：** 要退回旧版本时，把旧的 JAR 放回 `plugins/`，并移走较新的 JAR。
+- **文件夹：** 整个替换，不要把备份覆盖到现有文件夹上，否则比备份新的文件会留下来。
+- **MySQL：** 先把现有数据也另外导出一份，再把备份导入到空的数据库；否则备份里没有的表会带着较新的数据留下来。同一数据库中其他插件的数据也会一起回到备份时的状态。
 
 ## Upgrading From 3.x / 从 3.x 升级
 
@@ -234,6 +262,7 @@ Rollback requires stopping the server and restoring the matched pre-upgrade JARs
 
 ## Version History / 版本历史
 
+- **5.0.3** - No interest on the primary currency while `bank.enabled` is `false` / `bank.enabled: false` 时主货币不再产生利息
 - **5.0.2** - `/pay` needs the full player name; `/eco` no longer holds up the server while it looks up a name; clearer refusals and placeholder fixes / `/pay` 必须输入完整名字；`/eco` 查询玩家名字时不再卡住服务器；拒绝原因更准确，并修复占位符
 - **5.0.1** - The whole balance shown can be spent; on JSON storage, a damaged treasury file stops the start / 显示出来的余额可以全部用光；使用 JSON 存储时，国库文件损坏会拒绝启动
 - **5.0.0** - Requires UltiTools-API 7.8.0. Optional wealth tax; safer primary-currency changes, money notes, transfers and Vault payments / 需要 UltiTools-API 7.8.0。新增可选的财富税；更换主货币、纸币、转账和 Vault 付款更安全
