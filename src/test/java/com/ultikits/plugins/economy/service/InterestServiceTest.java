@@ -783,6 +783,97 @@ class InterestServiceTest extends com.ultikits.plugins.economy.testsupport.LiveE
         }
     }
 
+    /**
+     * The primary currency follows {@code bank.enabled} as every other currency follows its own
+     * {@code bank-enabled} (UltiKits/UltiEconomy#132).
+     */
+    @Nested
+    @DisplayName("Primary currency with bank.enabled: false (UltiEconomy#132)")
+    class PrimaryBankOffTests {
+
+        @Test
+        @DisplayName("its balance is neither written nor announced, and another currency is still paid")
+        void primaryBalanceEarnsNothing(ServerMock server) throws Exception {
+            config.setBankEnabled(false);
+            var saver = player(server, playerOneId);
+            lenient().when(economyService.formatAmount(300.0)).thenReturn("$300.00");
+            lenient().when(economyService.formatAmount(30.0, "silver")).thenReturn("S30.00");
+            PlayerAccountEntity primary = account(playerOneId, 10000.0);
+            when(dataOperator.getAll()).thenReturn(Collections.singletonList(primary));
+            when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(balance(playerOneId, "silver", 1000.0)));
+
+            service.distributeInterest();
+
+            assertThat(primary.getBank()).isEqualTo(10000.0);
+            verify(dataOperator, never()).updateIf(any(PlayerAccountEntity.class), any(WhereCondition[].class));
+            assertCurrencyBankWritten(playerOneId, "silver", 1030.0);
+            // The only line the player gets.
+            silverInterestMessage(saver, "S30.00");
+        }
+
+        @Test
+        @DisplayName("a failed write in another currency still names the player")
+        void failureInAnotherCurrencyNamesThePlayer() {
+            config.setBankEnabled(false);
+            PlayerAccountEntity named = account(playerOneId, 10000.0);
+            named.setPlayerName("Alice");
+            when(dataOperator.getAll()).thenReturn(Collections.singletonList(named));
+            when(currencyDataOperator.getAll()).thenReturn(Collections.singletonList(balance(playerOneId, "silver", 1000.0)));
+            doThrow(new IllegalStateException("write failed")).when(currencyDataOperator)
+                    .updateIf(any(CurrencyBalanceEntity.class), any(WhereCondition[].class));
+            com.ultikits.ultitools.interfaces.impl.logger.PluginLogger logger =
+                    mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class);
+            lenient().when(plugin.getLogger()).thenReturn(logger);
+
+            service.distributeInterest();
+
+            assertThat(named.getBank()).isEqualTo(10000.0);
+            verify(logger).error(String.format(CatalogueText.text("zh", "economy.log.interest_write_unknown"),
+                    "Alice (" + playerOneId + ")", "silver", "1000.0", "30.0", "write failed"));
+        }
+
+        @Test
+        @DisplayName("the switch is read when a payment starts: a reload during it applies from the next payment, for every player")
+        void reloadDuringAPaymentAppliesToTheNextOne() {
+            config.setInterestEnabled(true);
+            var scheduler = mock(Scheduler.class);
+            var worker = mock(TaskContext.class);
+            when(plugin.getBeanRegistry().getBean(Scheduler.class)).thenReturn(scheduler);
+            when(scheduler.async()).thenReturn(worker);
+            when(scheduler.global()).thenReturn(mock(TaskContext.class));
+            PlayerAccountEntity first = account(playerOneId, 10000.0);
+            PlayerAccountEntity second = account(playerTwoId, 10000.0);
+            when(dataOperator.getAll()).thenReturn(Arrays.asList(first, second));
+            var job = ArgumentCaptor.forClass(Runnable.class);
+
+            // Off at the start, turned on before the worker runs: nobody is paid.
+            config.setBankEnabled(false);
+            service.payInterestIfEnabled();
+            verify(worker).execute(job.capture());
+            config.setBankEnabled(true);
+            job.getValue().run();
+            assertThat(List.of(first.getBank(), second.getBank())).containsExactly(10000.0, 10000.0);
+
+            // On at the start, turned off after the first account was written: both are paid.
+            when(dataOperator.updateIf(eq(first), any(WhereCondition[].class))).thenAnswer(call -> {
+                config.setBankEnabled(false);
+                return true;
+            });
+            service.payInterestIfEnabled();
+            verify(worker, times(2)).execute(job.capture());
+            job.getValue().run();
+            assertThat(first.getBank()).isCloseTo(10300.0, within(1e-6));
+            assertThat(second.getBank()).isCloseTo(10300.0, within(1e-6));
+
+            // The next payment follows the switch as it is now.
+            service.payInterestIfEnabled();
+            verify(worker, times(3)).execute(job.capture());
+            job.getValue().run();
+            assertThat(first.getBank()).isCloseTo(10300.0, within(1e-6));
+            assertThat(second.getBank()).isCloseTo(10300.0, within(1e-6));
+        }
+    }
+
     private PlayerMock player(ServerMock server, UUID uuid) {
         var player = new PlayerMock(server, uuid.toString().substring(0, 12), uuid);
         player.setLocale(Locale.SIMPLIFIED_CHINESE);

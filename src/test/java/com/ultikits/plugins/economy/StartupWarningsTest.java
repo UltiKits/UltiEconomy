@@ -195,6 +195,21 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
             assertThat(warnings.get(0)).contains("no cap");
         }
 
+        @ParameterizedTest
+        @CsvSource({"true,-1,en", "true,0,en", "true,-1,zh", "false,-1,en", "false,0,en", "false,-1,zh"})
+        @DisplayName("without a cap the warning shows the value of max-interest, whether the bank is on or off")
+        void interestWarningShowsTheMissingCap(boolean bank, double maxInterest, String language) {
+            EconomyConfig config = new EconomyConfig();
+            config.setInterestEnabled(true);
+            config.setBankEnabled(bank);
+            config.setMaxInterest(maxInterest);
+
+            assertThat(warningsMentioning("interest.enabled", bootWith(config, new YamlConfiguration(), language)))
+                    .singleElement().asString()
+                    .contains("interest.max-interest = " + maxInterest + " ")
+                    .doesNotContain("<");
+        }
+
         @Test
         @DisplayName("interest.enabled: true describes the primary currency's one wallet, in both languages (UltiKits/UltiEconomy#25)")
         void interestWarningDescribesOneWallet() {
@@ -212,6 +227,29 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
             assertThat(zh.get(0))
                     .contains("每位玩家只发放一次")
                     .doesNotContain("那一行上重复发放");
+        }
+
+        @Test
+        @DisplayName("with bank.enabled: false the warning says the primary currency earns nothing, in both languages (UltiKits/UltiEconomy#132)")
+        void interestWarningWithTheBankOff() {
+            EconomyConfig config = new EconomyConfig();
+            config.setInterestEnabled(true);
+            config.setBankEnabled(false);
+
+            List<String> en = warningsMentioning("interest.enabled is true", bootWith(config));
+            List<String> zh = warningsMentioning("interest.enabled", bootWith(config, new YamlConfiguration(), "zh"));
+
+            assertThat(en).singleElement().asString()
+                    .contains(CONFIG_FILE, "bank.enabled is false", "the primary currency earns no interest",
+                            "bank-enabled: true", "interest.interval = 1800 seconds", "interest.rate = 0.03",
+                            "interest.max-interest = 10000.0", "exactly one of them",
+                            "bank.enabled: true", "interest.enabled: false", "/ul reload UltiTools-Economy")
+                    .doesNotContain("so interest is paid", "paid once per player", "<");
+            assertThat(zh).singleElement().asString()
+                    .contains(CONFIG_FILE, "bank.enabled \u4e3a false", "\u4e3b\u8d27\u5e01\u4e0d\u4ea7\u751f\u5229\u606f", "bank-enabled: true",
+                            "interest.interval = 1800", "interest.rate = 0.03", "interest.max-interest = 10000.0",
+                            "bank.enabled: true", "interest.enabled: false", "/ul reload UltiTools-Economy")
+                    .doesNotContain("\u6bcf\u4f4d\u73a9\u5bb6\u53ea\u53d1\u653e\u4e00\u6b21", "<");
         }
 
         @Test

@@ -5,6 +5,31 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- **With `bank.enabled: false`, the primary currency no longer earns interest** (UltiKits/UltiEconomy#132). Other currencies
+  already earned none while their own `bank-enabled` was false. Before, the primary balance kept growing while `/bank` did not
+  show it. Money already in the bank is kept.
+  - If you turned the bank off on purpose to stop deposits and withdrawals but keep paying interest, interest on the primary
+    currency stops after this update. To keep paying it, set `bank.enabled: true`.
+  - After you turn the bank on and run `/ul reload UltiTools-Economy`, interest resumes with the next payment. The time the
+    bank was off is not paid.
+  - The start-up warning about interest and the comments of `bank.enabled` and `interest.enabled` in `config/config.yml` say
+    this. Comments of earlier versions are replaced at the next start; your values and your own notes stay.
+- **`bank.enabled: false` 时，主货币不再产生利息**（UltiKits/UltiEconomy#132）。其他货币在自己的 `bank-enabled` 为 false 时本来就没有利息。
+  以前主货币的银行余额仍会增长，而 `/bank` 看不到。已存入银行的钱保留。
+  - 如果你以前特意关闭银行，只停用存取款而继续发利息，更新后主货币的利息会停止。要继续发放，请设置 `bank.enabled: true`。
+  - 打开银行并执行 `/ul reload UltiTools-Economy` 后，从下一次发放起恢复，银行关闭期间的利息不补发。
+  - 启动时关于利息的警告，以及 `config/config.yml` 中 `bank.enabled` 和 `interest.enabled` 的注释已写明这一点。
+    旧版本写入的注释会在下次启动时更新，你设置的值和自己写的备注不变。
+
+### Fixed
+
+- With `interest.max-interest: -1` or `0` (no limit), the start-up warning about interest shows that value instead of `<cap>`.
+- `interest.max-interest` 为 `-1` 或 `0`（不设上限）时，启动时关于利息的警告会显示该值，不再显示 `<cap>`。
+
 ## [5.0.2] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. When updating from a version before 5.0.1, first read each of these changelog
