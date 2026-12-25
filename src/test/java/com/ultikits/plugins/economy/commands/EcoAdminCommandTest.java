@@ -106,6 +106,7 @@ class EcoAdminCommandTest {
     @Test
     void refusesAnUnknownPlayer(ServerMock server) {
         dispatch(server, "give NoSuchPlayer 100");
+        EcoUncachedPlayerTest.awaitMessage(server, sender);
         reply("economy.error.player_not_found");
         assertCash(1000, 250);
     }
@@ -159,6 +160,25 @@ class EcoAdminCommandTest {
             assertThat(CatalogueText.entries(code).keySet()).contains("economy.error.currency_not_found")
                     .doesNotContain("economy.error.tax_disabled");
         }
+    }
+
+    /** UltiKits/UltiEconomy#128 */
+    @Test
+    void treasuryWithdrawalNamesTheRealReason(ServerMock server) {
+        var storage = module.getDataOperator(TreasuryEntity.class);
+        var before = storage.getAll();
+
+        dispatch(server, "treasury withdraw 10 nosuchcurrency");
+        reply("economy.error.currency_not_found");
+        dispatch(server, "treasury withdraw 999999 gems");
+        reply("economy.treasury.insufficient");
+        for (String currency : new String[]{"", " coins"}) {
+            dispatch(server, "treasury withdraw 999999" + currency);
+            reply("economy.treasury.insufficient");
+            dispatch(server, "treasury withdraw 0" + currency);
+            reply("economy.error.amount_not_positive");
+        }
+        assertThat(storage.getAll()).isEqualTo(before);
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.ultikits.plugins.economy.factory;
 
+import com.ultikits.plugins.economy.UltiEconomy;
+import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.plugins.economy.text.AmountFormat;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -20,15 +22,17 @@ import java.util.UUID;
 public class MoneyNoteFactory {
 
     private final Plugin plugin;
-    /** The module, whose language catalogue gives the note its name and lore. */
+    private final UltiToolsPlugin module;
+    /** The module's language catalogue, which gives the note its name and lore. */
     private final Messages messages;
 
     public MoneyNoteFactory(Plugin plugin, UltiToolsPlugin module) {
-        this(plugin, EconomyText.messagesFor(module));
+        this(plugin, module, EconomyText.messagesFor(module));
     }
 
-    public MoneyNoteFactory(Plugin plugin, Messages messages) {
+    public MoneyNoteFactory(Plugin plugin, UltiToolsPlugin module, Messages messages) {
         this.plugin = plugin;
+        this.module = module;
         this.messages = messages;
     }
 
@@ -51,7 +55,7 @@ public class MoneyNoteFactory {
         String formattedAmount = AmountFormat.plain(amount);
         // A note is identified by its persistent data below, never by this text, so a note keeps
         // working when the server's language changes after it was made.
-        var currency = Arg.string("currency", currencyId);
+        var currency = currencyName(currencyId, recipient);
         var value = Arg.string("amount", formattedAmount);
         meta.displayName(EconomyText.render(messages, recipient, "economy.note.item_name", value, currency));
         meta.lore(List.of(
@@ -65,6 +69,15 @@ public class MoneyNoteFactory {
         pdc.set(new NamespacedKey(plugin, "note_value"), PersistentDataType.DOUBLE, amount);
         pdc.set(new NamespacedKey(plugin, "note_creator"), PersistentDataType.STRING, creatorUuid.toString());
         pdc.set(new NamespacedKey(plugin, "note_created_at"), PersistentDataType.LONG, System.currentTimeMillis());
+    }
+
+    /** The display name players know the currency by; the id when it has none (UltiKits/UltiEconomy#133). */
+    private Arg currencyName(String currencyId, Audience recipient) {
+        CurrencyDefinition currency = ((UltiEconomy) module).getCurrencyManager().getCurrency(currencyId);
+        if (currency == null || currency.getDisplayName().isBlank()) {
+            return Arg.string("currency", currencyId);
+        }
+        return EconomyText.currencyName(messages, module, recipient, currency.isPrimary(), currency.getDisplayName());
     }
 
     public boolean isMoneyNote(ItemStack item) {

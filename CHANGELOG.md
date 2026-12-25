@@ -5,6 +5,57 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- **`/pay` pays only the player whose full name was typed** (UltiKits/UltiEconomy#126). Before, part of a name was enough: with
+  Alexander online and Alex offline, `/pay Alex 100` paid Alexander. Letter case still does not matter, and the reply names
+  the player who was paid.
+- **`/eco give`, `take`, `set` and `check` no longer hold up the server while a player's name is looked up**
+  (UltiKits/UltiEconomy#129). Nothing changes for players who are online or in the server's player cache. For any other name
+  the reply now comes a moment later, so a panel or RCON client that only shows immediate output may not show it. Commands
+  for one player still run in the order they were entered. If the sender leaves or the server stops first, no balance
+  changes and the console logs the whole command. If Mojang cannot be reached, the server treats the name as unknown and
+  the reply is `Player not found`.
+- New money notes show the currency's display name instead of its id (UltiKits/UltiEconomy#133). Existing notes keep their
+  text and can still be redeemed.
+- **`/pay` 只付给输入了完整名字的玩家**（UltiKits/UltiEconomy#126）。以前输入名字的一部分就会付款：Alexander 在线、Alex 离线时，
+  `/pay Alex 100` 会付给 Alexander。大小写仍然不限，回复会写明实际收款的玩家。
+- **`/eco give`、`take`、`set`、`check` 查询玩家名字时不再卡住服务器**（UltiKits/UltiEconomy#129）。在线或在服务器玩家缓存中的玩家
+  没有变化。其他名字的回复会稍后才到，只显示即时输出的面板或 RCON 客户端可能看不到。对同一玩家的命令仍按输入顺序执行。发送者离开
+  或服务器先停止时，余额不变，控制台会记录整条命令。无法连接 Mojang 时，服务器会把这个名字当作不存在，回复“玩家不存在”。
+- 新纸币显示货币的显示名，不再显示 ID（UltiKits/UltiEconomy#133）。已有纸币的文字不变，仍可兑换。
+
+### Fixed
+
+- `/deposit` with a currency says why it was refused: bank not enabled, below the minimum, or bank full. Before, all of them
+  read `Insufficient balance`. `/eco treasury withdraw` answers `Currency not found` for a currency that does not exist, and
+  now also replies to an amount of 0 (UltiKits/UltiEconomy#128).
+- With `bank.enabled: false`, `/bank` and `/withdraw` answer `Bank feature is not enabled` for the primary currency's id too
+  (UltiKits/UltiEconomy#131).
+- Placeholders such as `%ultieconomy_vip_points_cash%` work for currency ids with underscores or capital letters
+  (UltiKits/UltiEconomy#134). If two ids differ only in letter case, a placeholder now reads the one spelled exactly like it.
+- The primary currency can be changed as long as no player has an account, for example on a new server that was started once
+  before `currencies.yml` was edited (UltiKits/UltiEconomy#135). With accounts it is still refused.
+- The README names the right permissions for `/deposit` and `/withdraw`: `ultieconomy.deposit` and `ultieconomy.withdraw`
+  (UltiKits/UltiEconomy#136).
+- 带货币的 `/deposit` 会说明被拒绝的原因：银行功能未启用、低于最低存款或银行余额已达上限，以前一律提示“余额不足”。
+  `/eco treasury withdraw` 遇到不存在的货币会提示“货币不存在”，金额为 0 时也会给出回复（UltiKits/UltiEconomy#128）。
+- `bank.enabled: false` 时，`/bank` 和 `/withdraw` 写上主货币的 ID 也会提示“银行功能未启用”（UltiKits/UltiEconomy#131）。
+- 货币 ID 带下划线或大写字母时，`%ultieconomy_vip_points_cash%` 这类占位符也能使用（UltiKits/UltiEconomy#134）。两个 ID 仅大小写不同时，
+  占位符现在读取写法完全一致的那个。
+- 只要还没有任何玩家账户，就可以更换主货币，例如新服务器先启动过一次、之后才编辑 `currencies.yml`
+  （UltiKits/UltiEconomy#135）。已有账户时仍会拒绝。
+- README 中 `/deposit` 和 `/withdraw` 的权限改为正确的 `ultieconomy.deposit` 和 `ultieconomy.withdraw`（UltiKits/UltiEconomy#136）。
+
+### Known limits
+
+- After a server crash, a money note and the balance can disagree, because the balance is stored at once and the inventory
+  only when the player is saved. The README describes both cases (UltiKits/UltiEconomy#127).
+- 服务器崩溃后，纸币和余额可能对不上：余额立即保存，背包要等保存玩家时才写入。README 说明了两种情况
+  （UltiKits/UltiEconomy#127）。
+
 ## [5.0.1] - 2026-12-24
 
 ### Fixed

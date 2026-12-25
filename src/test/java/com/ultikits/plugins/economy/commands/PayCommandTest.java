@@ -72,6 +72,41 @@ class PayCommandTest {
         assertReply("economy.error.player_not_found");
     }
 
+    private static PlayerMock alexander(ServerMock server) {
+        return server.getPlayerExact("Alexander") instanceof PlayerMock online ? online : server.addPlayer("Alexander");
+    }
+
+    /** UltiKits/UltiEconomy#126: Alexander is online, Alex is not. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " gems"})
+    void bothFormsDoNotPayAPlayerWhoseNameOnlyStartsWithTheTypedOne(String currency, ServerMock server) {
+        target = alexander(server);
+        setUpBalances();
+        while (target.nextComponentMessage() != null) {
+        }
+
+        dispatch(server, "Alex 100" + currency);
+
+        assertReply("economy.error.player_not_found");
+        assertThat(target.nextComponentMessage()).isNull();
+        assertBalancesUnchanged();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"coins, ''", "gems, ' gems'"})
+    void bothFormsIgnoreLetterCaseAndNameTheReceiverInFull(String currency, String suffix, ServerMock server) {
+        target = alexander(server);
+        setUpBalances();
+        while (target.nextComponentMessage() != null) {
+        }
+
+        dispatch(server, "aLEXANDER 100" + suffix);
+
+        assertReply("economy.pay.sent", Arg.component("amount", Component.text((suffix.isEmpty() ? "$" : "G") + "100.00")),
+                Arg.string("player", "Alexander"));
+        assertThat(economy.getCash(target.getUniqueId(), currency)).isEqualTo(100);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", " gems"})
     void bothFormsDistinguishSelfPaymentFromInvalidAmount(String currency, ServerMock server) {

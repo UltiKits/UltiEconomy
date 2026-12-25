@@ -31,6 +31,8 @@ If the database connection fails during commit, both wallets may already have ch
 
 To settle one: ask the player not to use notes until you are done, wait until the database answers normally again (MySQL may finish the write late), and read the balance with `/eco check <player> [currency]`. The module does not record the balance from before the attempt, so compare with a backup, the database's own transaction or audit records, or the player's other recent payments. Creating: if the cash was taken, credit that amount; if not, nothing is owed. Redeeming: if the value was added, take that one note away; if not, the player can redeem it again. If you cannot tell, change nothing yet.
 
+**Known limit: money notes and a server crash (UltiKits/UltiEconomy#127).** Balances are stored at once, but an inventory is stored only when the server saves that player: when the player leaves, at a normal stop, at the regular autosave and with `save-all`. If the server crashes in between, a note redeemed since the last save is back in the inventory although its value was added, so it can be redeemed again; a note created since then is gone although its cash was taken. The module does not detect or correct this, and no log line mentions it. A normal stop or restart is not affected. After a crash, check the balances of players who used notes shortly before it.
+
 `/pay` 和 `EconomyService` 转账在框架的 SQLite、MySQL、JSON 后端上将两个钱包共同提交；事务中断时两个钱包都不变，已提交的转账在重启或服务器进程崩溃后保留。断电或操作系统崩溃时，SQLite 在框架默认的 `sqlite.synchronous: NORMAL` 下可能丢失最后几次已提交的余额变动，但一笔转账仍然要么整笔保留、要么整笔丢失；在 `plugins/UltiTools/config.yml` 中设 `sqlite.synchronous: FULL` 并重启，可让每次提交都落盘。若文件系统无法强制落盘日志目录，JSON 后端关于断电风险的框架警告仍然适用。转账税在钱包事务之后单独存入国库，国库失败仍可能导致该笔税未入库。其他插件分别发起的 Vault 扣款与入账不是一次模块转账，本改动不保证这两个独立调用的原子性。
 
 数据库连接在提交时失败，可能出现双方余额已改变、调用方却收到错误的情况。重试前请先核对双方余额；模块不会对提交结果未知的事务自动重试或退款。MySQL 上任何达到框架 `mysql.socketTimeout`（默认 30 秒）的余额变动同理：命令报错后，数据库仍可能完成这次写入。如果这样报错的转账其实已生效，转账税已从到账金额中扣除，但不会存入国库，日志也不会提到这笔税。
@@ -38,6 +40,8 @@ To settle one: ask the player not to use notes until you are done, wait until th
 **已知限制：数据库报错后的纸币（UltiKits/UltiEconomy#109）。** `/note` 扣款或兑换入账时，如果数据库报错（例如连接中断或 MySQL 读取超时），模块无法判断这次改动是否已存入，也不会自动核对或更正。开票时，玩家拿不到纸币，但现金可能已扣。兑换时，纸币留在玩家手中，但面值可能已入账，同一张纸币因此可能被再次兑付。玩家会收到“结果无法确认”的提示，控制台记录一行 ERROR，写明玩家名和 UUID、开票还是兑换、金额、货币和原因。余额不足、余额正被修改等确定没有改动的失败，提示不变。
 
 核对方法：请玩家在处理完之前不要使用纸币；等数据库恢复正常（MySQL 可能稍后才完成写入），再用 `/eco check <玩家> [货币]` 查看余额。模块不记录操作前的余额，请对照备份、数据库自身的事务或审计记录，或玩家最近的其他收支。开票：已扣款就补回该金额，没扣款则无需补偿。兑换：已入账就收回这一张纸币，没入账则玩家可以重新兑换。无法判断时，先不要改动。
+
+**已知限制：服务器崩溃与纸币（UltiKits/UltiEconomy#127）。** 余额会立即保存，背包则要等服务器保存该玩家时才写入：玩家离开、正常停服、定期自动保存或执行 `save-all` 时。如果服务器在这之间崩溃，上次保存之后兑换的纸币会回到背包，而面值已经入账，因此可以再次兑换；上次保存之后创建的纸币会消失，而现金已经扣除。模块不会发现或更正这种情况，日志也不会提到。正常停服或重启不受影响。崩溃之后，请核对崩溃前不久用过纸币的玩家的余额。
 
 ## Transfer and redemption failure feedback / 转账与兑换失败提示
 
@@ -59,13 +63,17 @@ These replies do not redefine the transaction limits above: tax collection is se
 |---------|-------------|------------|
 | `/money` or `/bal` | Show your balance / 查看余额 | `ultieconomy.money` |
 | `/bank` | Show bank balance / 查看银行余额 | `ultieconomy.bank` |
-| `/pay <player> <amount>` | Transfer cash to a player / 转账给玩家 | `ultieconomy.pay` |
-| `/deposit <amount>` or `/ck` | Deposit cash to bank / 存款到银行 | `ultieconomy.bank` |
-| `/withdraw <amount>` or `/qk` | Withdraw from bank / 从银行取款 | `ultieconomy.bank` |
+| `/pay <player> <amount>` | Transfer cash to an online player, by full name / 转账给在线玩家，须输入完整名字 | `ultieconomy.pay` |
+| `/deposit <amount>` or `/ck` | Deposit cash to bank / 存款到银行 | `ultieconomy.deposit` |
+| `/withdraw <amount>` or `/qk` | Withdraw from bank / 从银行取款 | `ultieconomy.withdraw` |
 | `/eco give <player> <amount>` | Give cash to player / 给予玩家现金 | `ultieconomy.admin` |
 | `/eco take <player> <amount>` | Take cash from player / 扣除玩家现金 | `ultieconomy.admin` |
 | `/eco set <player> <amount>` | Set player balance / 设置玩家余额 | `ultieconomy.admin` |
 | `/eco check <player>` | Check player balance / 查看玩家余额 | `ultieconomy.admin` |
+
+`/eco give`, `take`, `set` and `check` also work for offline players. If the player is neither online nor in the server's player cache, the name is looked up in the background and the reply comes a moment later; commands for the same player still run in the order they were entered. A panel or RCON client that only shows immediate output may not show that reply. If the sender leaves, or the server stops, before the lookup ends, the command is not carried out and the console logs the whole command.
+
+`/eco give`、`take`、`set`、`check` 也可用于离线玩家。玩家既不在线、也不在服务器玩家缓存中时，会在后台查询名字，稍后才回复；对同一玩家的命令仍按输入顺序执行。只显示即时输出的面板或 RCON 客户端可能看不到这条回复。查询结束前发送者离开或服务器停止，命令不会执行，控制台会记录整条命令。
 
 ## Configuration / 配置
 
@@ -141,6 +149,9 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 | `%ultieconomy_rank%` | Wealth rank / 财富排名 |
 | `%ultieconomy_top_name_N%` | Nth richest player name / 第 N 名玩家名 |
 | `%ultieconomy_top_balance_N%` | Nth richest player balance / 第 N 名玩家余额 |
+| `%ultieconomy_<currency>_cash%` | The same for one currency; also `_bank`, `_total`, `_cash_formatted` and `_rank` / 指定货币的现金；`_bank`、`_total`、`_cash_formatted`、`_rank` 同理 |
+
+`<currency>` is the currency's id as written in `config/currencies.yml`. Ids with capital letters or underscores work, for example `%ultieconomy_vip_points_cash%`. Write the id exactly as it is there; an id that is all lowercase also works in any other letter case. / `<currency>` 是 `config/currencies.yml` 中写的货币 ID。带大写字母或下划线的 ID 也可以用，例如 `%ultieconomy_vip_points_cash%`。请照 ID 原样写；全小写的 ID 用任何大小写都可以。
 
 ## Dependencies / 依赖
 
@@ -152,6 +163,8 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 
 Do not change which currency is `primary` in `config/currencies.yml` (`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`) once players have accounts. The accounts keep the old currency's amounts, so UltiEconomy refuses to start, without changing any balance, until the previous primary currency is set again.
 
+While no player has an account yet, for example on a new server that was started once before `currencies.yml` was edited, you can still change it: stop the server, move `primary: true`, and start it again. If several servers share the database, stop all of them and make the same change on each.
+
 An older database may not show which currency its accounts are in, mainly when upgrading directly from 2.0.0, when some of 2.0.0's second wallets could not be merged on 3.0.0 or 4.0.0 (the log of the latest start then says `N player(s) left unmerged` with N above 0), or when a currency is added in the same restart that first installs this version. UltiEconomy then does not start and says so in the console. If the primary currency has never been changed, add `account-currency: <its id>` at the top level of `config/currencies.yml` and restart. If it was changed, set the previous one back instead, without that line; if UltiEconomy then still asks for the line, add it with the previous one's id. Declaring the wrong currency mixes balances that cannot be separated again. The line is read only once and can then be removed.
 
 The first start logs which currency it recorded for the accounts. Do not change the primary currency in the restart that first installs this version: if the new currency has no wallets yet, the change may not be noticed, for example when upgrading directly from 2.0.0 or when the old currency was removed from the file. The amounts stay the same, but they are recorded as the new currency, and setting the old one back is then refused. To correct a wrong record:
@@ -162,6 +175,8 @@ The first start logs which currency it recorded for the accounts. Do not change 
 4. Start the server. Any wallets still stored for that currency are added to the accounts, as in every upgrade from 2.0.0. Do not use these steps to switch to another currency.
 
 已有玩家账户后，不要在 `config/currencies.yml`（`plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml`）中更换 `primary` 主货币。账户里存的仍是原货币的金额，因此 UltiEconomy 会拒绝启动且不改动任何余额，直到改回原来的主货币。
+
+还没有任何玩家账户时仍可以更换，例如新服务器先启动过一次、之后才编辑 `currencies.yml`：停服，把 `primary: true` 移到新货币，再启动即可。多台服务器共用数据库时，请全部停服，并在每台上做同样的修改。
 
 旧数据库可能无法判断账户用的是哪种货币，主要出现在从 2.0.0 直接升级时、2.0.0 的第二钱包在 3.0.0 或 4.0.0 上没有全部合并时（最近一次启动日志写着“N 位玩家未合并”且 N 大于 0），或在首次安装本版本的同一次重启里新增货币时；此时 UltiEconomy 不启动，并在控制台说明。主货币从未更换过的，在 `config/currencies.yml` 顶层加入 `account-currency: <主货币 ID>` 后重启。更换过的，请改回原来的主货币，不要加这一行；改回后仍要求加入时，再用原货币的 ID 加入。声明错误会把余额混在一起且无法再分开。该行只读取一次，之后可以删除。
 

@@ -6,6 +6,7 @@ import com.ultikits.plugins.economy.entity.PlayerAccountEntity;
 import com.ultikits.plugins.economy.model.CurrencyDefinition;
 import com.ultikits.plugins.economy.text.EconomyText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.entities.WhereCondition;
 import com.ultikits.ultitools.interfaces.Cached;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.text.Arg;
@@ -31,6 +32,10 @@ import java.util.Set;
  * Otherwise the stored rows fit two histories equally well -- a 2.0.0 database, whose second wallet has to
  * be merged, and a changed primary currency, whose wallet must not be -- so the module does not start
  * until the operator says which it is.
+ *
+ * <p><b>Before the first account.</b> The record is made on the first start, when {@code currencies.yml} has just
+ * been created. While the account table reads as empty there is no amount in the recorded currency, so the
+ * record follows the configuration (UltiKits/UltiEconomy#135). A read that fails is not an empty table.
  *
  * <p><b>A wrong record.</b> When the primary currency is changed in the same restart that installs this
  * check, the new one is recorded although the accounts hold the old one, if the new one has no wallets and
@@ -88,9 +93,14 @@ public final class AccountCurrency {
                             Arg.string("currency", primary)));
                     return false;
                 }
-                if (held == null || held.equals(primary)) {
+                if (held == null || held.equals(primary) || accounts.getAll().isEmpty()) {
                     held = record(primary);
                 }
+            }
+            // Without an account nothing is held in the recorded currency yet (UltiKits/UltiEconomy#135). A
+            // record another server has just made is left alone: that server is starting with its currency.
+            if (stored != null && !primary.equals(held) && accounts.getAll().isEmpty()) {
+                held = replace(stored, primary);
             }
             if (primary.equals(held)) {
                 return true;
@@ -116,6 +126,30 @@ public final class AccountCurrency {
             }
         }
         return true;
+    }
+
+    /**
+     * Changes the record to {@code currencyId}, durably, before anything is merged.
+     *
+     * @return the currency then stored: another server's when it changed the record first
+     */
+    private String replace(AccountCurrencyEntity stored, String currencyId) {
+        String previous = stored.getCurrencyId();
+        stored.setCurrencyId(currencyId);
+        boolean replaced = records.updateIf(stored,
+                WhereCondition.builder().column("currency_id").value(previous).build());
+        AccountCurrencyEntity now = records.getById(RECORD_ID);
+        if (now == null) {
+            throw new IllegalStateException("the record could not be stored");
+        }
+        if (records instanceof Cached) {
+            ((Cached) records).flush();
+        }
+        if (replaced) {
+            plugin.getLogger().info(EconomyText.plain(messages, "economy.log.account_currency.replaced",
+                    Arg.string("recorded", String.valueOf(previous)), Arg.string("currency", currencyId)));
+        }
+        return now.getCurrencyId();
     }
 
     /**

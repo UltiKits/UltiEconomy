@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -115,6 +116,87 @@ class AccountCurrencyTest extends LiveEconomy {
         assertThat(start(primary("coins"))).isTrue();
         verify(logger, never()).error(anyString());
         assertThat(walletWrites).isEmpty();
+    }
+
+    @Test
+    @DisplayName("UltiKits/UltiEconomy#135: while there is no account the primary currency can still be changed")
+    void changeWithoutAccountsIsRecorded() {
+        assertThat(start(primary("coins"))).isTrue();
+        wallet("coins");
+
+        assertThat(start(primary("gems"))).isTrue();
+        verify(logger, never()).error(anyString());
+        verify(logger).info(contains("'gems' instead of 'coins'"));
+        assertThat(recorded()).containsExactly("gems");
+        assertThat(walletWrites).isEmpty();
+
+        account();
+        assertThat(start(primary("coins"))).isFalse();
+        assertThat(error()).contains("balances are in 'gems'");
+        assertThat(recorded()).containsExactly("gems");
+    }
+
+    @Test
+    @DisplayName("a leftover declaration does not stop a database without accounts either")
+    void declarationWithoutAccountsDoesNotMatter() {
+        assertThat(start(primary("gems", "account-currency: coins"))).isTrue();
+        assertThat(recorded()).containsExactly("gems");
+    }
+
+    @Test
+    @DisplayName("accounts that cannot be read are not taken for no accounts")
+    void unreadableAccountsAreNotNoAccounts() {
+        assertThat(start(primary("coins"))).isTrue();
+        DataOperator<PlayerAccountEntity> unreadable = new SteppedOperator<>("accounts", accounts, call -> {
+            throw new IllegalStateException("connection lost");
+        });
+
+        assertThat(start(unreadable, balances, records, primary("gems"))).isFalse();
+        assertThat(error()).contains("connection lost", "No balance was changed");
+        assertThat(recorded()).containsExactly("coins");
+    }
+
+    @Test
+    @DisplayName("a change that cannot be stored refuses the module")
+    void unstorableChangeIsRefused() {
+        assertThat(start(primary("coins"))).isTrue();
+        DataOperator<AccountCurrencyEntity> broken = new SteppedOperator<>("records", records, call -> {
+            if (call.startsWith("update")) {
+                throw new IllegalStateException("disk full");
+            }
+        });
+
+        assertThat(start(accounts, balances, broken, primary("gems"))).isFalse();
+        assertThat(error()).contains("disk full");
+        assertThat(recorded()).containsExactly("coins");
+    }
+
+    @Test
+    @DisplayName("of two servers changing it at once, the one whose currency lost is refused")
+    void firstChangeWins() {
+        assertThat(start(primary("coins"))).isTrue();
+        DataOperator<AccountCurrencyEntity> raced = new SteppedOperator<>("records", records, call -> {
+            if (call.startsWith("update")) {
+                records.delById(AccountCurrency.RECORD_ID);
+                AccountCurrencyEntity other = new AccountCurrencyEntity("rubies");
+                other.setId(AccountCurrency.RECORD_ID);
+                records.insert(other);
+            }
+        });
+
+        assertThat(start(accounts, balances, raced, primary("gems"))).isFalse();
+        assertThat(error()).contains("balances are in 'rubies'");
+        assertThat(recorded()).containsExactly("rubies");
+    }
+
+    @Test
+    @DisplayName("on JSON storage a change is on disk before the merge may start")
+    void cachedChangeIsFlushed() {
+        records = InMemoryDataOperator.cached("economy_account_currency", AccountCurrencyEntity.class, null);
+        assertThat(start(primary("coins"))).isTrue();
+        assertThat(start(primary("gems"))).isTrue();
+        records.restartFromDisk();
+        assertThat(recorded()).containsExactly("gems");
     }
 
     @Test

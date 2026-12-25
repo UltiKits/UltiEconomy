@@ -35,7 +35,9 @@ import static org.assertj.core.api.Assertions.within;
         @ConfigOverride(module = UltiEconomy.class, file = "config/currencies.yml", key = "currencies", value = """
                 {coins: {display-name: Coins, symbol: '$', primary: true},
                  gems: {display-name: Gems, symbol: G, initial-cash: 0, bank-enabled: true,
-                        min-deposit: 10, max-bank-balance: 1.7e+308}}
+                        min-deposit: 10, max-bank-balance: 1.7e+308},
+                 nobank: {display-name: No Bank, symbol: N, initial-cash: 750, bank-enabled: false},
+                 capped: {display-name: Capped, symbol: C, initial-cash: 750, bank-enabled: true, max-bank-balance: 100}}
                 """)
 })
 class BankTransferCommandTest {
@@ -185,6 +187,48 @@ class BankTransferCommandTest {
         send(server, "deposit 100");
         message("economy.deposit.bank_full");
         assertThat(economy.getBank(wallet)).isEqualTo(full);
+    }
+
+    /** UltiKits/UltiEconomy#128: naming the primary currency changes no reply. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " coins"})
+    void bothFormsForThePrimaryCurrencyGiveTheSameReason(String suffix, ServerMock server) {
+        send(server, "deposit 50" + suffix);
+        message("economy.deposit.below_minimum", Arg.component("amount", Component.text("$100.00")));
+        module.getConfig(EconomyConfig.class).setMaxBankBalance(800);
+        send(server, "deposit 100" + suffix);
+        message("economy.deposit.bank_full");
+        send(server, "deposit 751" + suffix);
+        message("economy.error.insufficient_balance");
+        send(server, "withdraw 751" + suffix);
+        message("economy.error.insufficient_bank_balance");
+        balances(null, 750, 750);
+    }
+
+    @Test
+    void anotherCurrencyIsRefusedForItsOwnReasons(ServerMock server) {
+        send(server, "deposit 9 gems");
+        message("economy.deposit.below_minimum", Arg.component("amount", Component.text("G10.00")));
+        send(server, "deposit 100 rubies");
+        message("economy.error.currency_not_found");
+        send(server, "deposit 150 capped");
+        message("economy.deposit.bank_full");
+        send(server, "deposit 100 nobank");
+        message("economy.error.bank_disabled");
+        balances("gems", 750, 750);
+        balances("nobank", 750, 0);
+        balances("capped", 750, 0);
+    }
+
+    /** Money put in while that bank was open can still be seen and taken out. */
+    @Test
+    void aClosedBankOfAnotherCurrencyStillPaysOut(ServerMock server) {
+        assertThat(economy.setBank(wallet, 40, "nobank")).isTrue();
+        send(server, "bank nobank");
+        message("economy.money.bank", Arg.component("amount", Component.text("N40.00")));
+        send(server, "withdraw 40 nobank");
+        message("economy.withdraw.success", Arg.component("amount", Component.text("N40.00")));
+        balances("nobank", 790, 0);
     }
 
     @Test

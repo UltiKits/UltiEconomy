@@ -7,6 +7,8 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -247,6 +249,65 @@ class EconomyPlaceholderExpansionTest {
             when(leaderboardService.getPlayerRank(PLAYER_UUID, "gems")).thenReturn(3);
             String result = expansion.onRequest(player, "gems_rank");
             assertThat(result).isEqualTo("3");
+        }
+
+        private EconomyPlaceholderExpansion with(String... ids) {
+            var yaml = new YamlConfiguration();
+            yaml.set("currencies.coins.primary", true);
+            for (String id : ids) {
+                yaml.set("currencies." + id + ".symbol", "S");
+                lenient().when(economyService.getCash(PLAYER_UUID, id)).thenReturn((double) id.length());
+                lenient().when(economyService.formatAmount(id.length(), id)).thenReturn(id);
+            }
+            return new EconomyPlaceholderExpansion(economyService, leaderboardService, new CurrencyManager(yaml));
+        }
+
+        @ParameterizedTest
+        @DisplayName("any id currencies.yml accepts resolves (UltiKits/UltiEconomy#134)")
+        @ValueSource(strings = {"Ruby", "sky_gem", "Sky_Gem_2", "_x_", "cash", "top", "a_cash", "event points", "\u0130\u7389", "42"})
+        void anyIdResolves(String id) {
+            var placeholders = with(id);
+            assertThat(placeholders.onRequest(player, id + "_cash")).isEqualTo(id.length() + ".00");
+            assertThat(placeholders.onRequest(player, id + "_CASH")).isEqualTo(id.length() + ".00");
+            assertThat(placeholders.onRequest(player, id + "_cash_formatted")).isEqualTo(id);
+        }
+
+        @Test
+        @DisplayName("an id that is another id plus an underscore suffix is a currency of its own")
+        void idsSharingAPrefix() {
+            var placeholders = with("sky", "sky_gem", "sky_cash");
+            assertThat(placeholders.onRequest(player, "sky_cash")).isEqualTo("3.00");
+            assertThat(placeholders.onRequest(player, "sky_gem_cash")).isEqualTo("7.00");
+            assertThat(placeholders.onRequest(player, "sky_cash_cash")).isEqualTo("8.00");
+            assertThat(placeholders.onRequest(player, "sky_cash_formatted")).isEqualTo("sky");
+            assertThat(placeholders.onRequest(player, "sky_cash_cash_formatted")).isEqualTo("sky_cash");
+        }
+
+        @Test
+        @DisplayName("of ids differing only in letter case the exact one is taken, else the lowercase one")
+        void letterCase() {
+            when(economyService.getCash(PLAYER_UUID, "Gems")).thenReturn(1.0);
+            when(economyService.getCash(PLAYER_UUID, "gems")).thenReturn(2.0);
+            var yaml = new YamlConfiguration();
+            yaml.set("currencies.coins.primary", true);
+            yaml.set("currencies.Gems.symbol", "G");
+            yaml.set("currencies.gems.symbol", "g");
+            var placeholders = new EconomyPlaceholderExpansion(economyService, leaderboardService, new CurrencyManager(yaml));
+            assertThat(placeholders.onRequest(player, "Gems_cash")).isEqualTo("1.00");
+            assertThat(placeholders.onRequest(player, "gems_cash")).isEqualTo("2.00");
+            assertThat(placeholders.onRequest(player, "GEMS_cash")).isEqualTo("2.00");
+        }
+
+        @Test
+        @DisplayName("the placeholders without a currency are not taken over by a currency id")
+        void unprefixedPlaceholdersStay() {
+            var placeholders = with("cash", "top");
+            when(economyService.getCash(PLAYER_UUID)).thenReturn(1234.56);
+            when(economyService.formatAmount(1234.56)).thenReturn("$1,234.56");
+            when(leaderboardService.getTopPlayers(1)).thenReturn(Collections.singletonList(
+                    new LeaderboardService.LeaderboardEntry("uuid1", "RichPlayer", 5)));
+            assertThat(placeholders.onRequest(player, "cash_formatted")).isEqualTo("$1,234.56");
+            assertThat(placeholders.onRequest(player, "top_name_1")).isEqualTo("RichPlayer");
         }
 
         @Test
