@@ -3,3 +3,8 @@
 #   path (relative to the module root) <TAB> the literal exactly as written between its quotes <TAB> reason
 # Every line needs a reason. A line that no longer matches a literal fails the build (UltiEconomyCjkLiteralScopeTest).
 src/main/java/com/ultikits/plugins/economy/config/EconomyConfig.java	金币	Recognise the historical Chinese value already saved in an operator's currency-name; live replies use Messages.
+src/main/java/com/ultikits/plugins/economy/config/EconomyConfig.java	启用银行功能	Comment an earlier version wrote into config.yml, listed so the framework replaces it with the current text.
+src/main/java/com/ultikits/plugins/economy/config/EconomyConfig.java	Enable bank feature / 启用银行功能	Comment an earlier version wrote into config.yml, listed so the framework replaces it with the current text.
+src/main/java/com/ultikits/plugins/economy/config/EconomyConfig.java	Enable interest / 启用利息	Comment an earlier version wrote into config.yml, listed so the framework replaces it with the current text.
+src/main/java/com/ultikits/plugins/economy/config/EconomyConfig.java	Pay bank interest (creates money) / 发放银行利息（会凭空产生货币）	Comment an earlier version wrote into config.yml, listed so the framework replaces it with the current text.
+src/main/java/com/ultikits/plugins/economy/config/EconomyConfig.java	每隔 interest.interval 秒发放银行利息；每次发放前读取此开关	Comment an earlier version wrote into config.yml, listed so the framework replaces it with the current text.

@@ -9,7 +9,8 @@ currency-symbol: '$'
 
 # Bank settings / 银行设置
 bank:
-  # Enable bank feature / 启用银行功能
+  # Enable the bank for the primary currency; while it is false, balances already in the bank are kept but earn no interest
+  # 启用主货币的银行功能；为 false 时，已存入银行的余额保留，但不产生利息
   enabled: true
   # Minimum deposit amount / 最低存款金额
   min-deposit: 100.0
@@ -18,7 +19,9 @@ bank:
 
 # Interest settings / 利息设置
 interest:
-  # Pay bank interest (creates money) / 发放银行利息（会凭空产生货币）
+  # Pay bank interest (creates money). The primary currency earns it only while bank.enabled is true,
+  # any other currency only with bank-enabled: true in currencies.yml
+  # 发放银行利息（会凭空产生货币）。主货币只在 bank.enabled 为 true 时获得利息，其他货币只在 currencies.yml 中 bank-enabled: true 时获得
   enabled: false
   # Interest rate per payment / 每次发放的利率
   rate: 0.03

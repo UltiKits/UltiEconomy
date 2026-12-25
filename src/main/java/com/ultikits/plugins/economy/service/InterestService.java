@@ -36,7 +36,8 @@ import java.util.function.ToDoubleFunction;
  *
  * <p>The service is created whatever {@code interest.enabled} says at boot. The switch is read at
  * every scheduled run instead, so a {@code /ul reload} that turns interest on or off takes effect at
- * the next payment without rescheduling anything (UltiKits/UltiEconomy#15). Before this release this class
+ * the next payment without rescheduling anything (UltiKits/UltiEconomy#15). {@code bank.enabled}, without
+ * which the primary currency earns nothing, is read the same way (UltiKits/UltiEconomy#132). Before this release this class
  * was {@code @ConditionalOnConfig} on the same key but nothing ever scheduled it, so no interest was
  * paid on any server.
  */
@@ -81,7 +82,8 @@ public class InterestService {
      * cycle, so a reload never pays early and never postpones a payment. The binding is sync only,
      * and requires {@code api-version: 630} in {@code plugin.yml}.
      *
-     * <p>Capture the payment terms and online recipients before dispatch. Only successful credits
+     * <p>Capture the payment terms, {@code bank.enabled} among them, and online recipients before dispatch,
+     * so one payment treats every player alike whatever a reload changes meanwhile. Only successful credits
      * for those players need a server task, even when the database holds many offline accounts.
      *
      * <p>Every server that runs this task pays the full rate on every balance in its database. If
@@ -113,7 +115,7 @@ public class InterestService {
      *
      * <p>Which balances earn interest: the primary currency's bank balance on the account row
      * ({@link PlayerAccountEntity}, what {@code /bank}, {@code /money}, {@code /eco check} and Vault
-     * show), once per player; and the bank balance of every other currency whose
+     * show), once per player, while {@code bank.enabled} is true (UltiKits/UltiEconomy#132); and the bank balance of every other currency whose
      * {@code bank-enabled} is true. The account row is the primary currency's only wallet
      * (UltiKits/UltiEconomy#25): the module creates no per-currency row for it, and merges the ones
      * 2.0.0 created into the accounts at load. Should one exist anyway, it earns nothing, so a player
@@ -148,6 +150,9 @@ public class InterestService {
                 return;
             }
             names.put(account.getUuid(), account.getPlayerName());
+            if (!terms.primaryBankEnabled()) {
+                continue;
+            }
             double interest = pay(dataOperator, account, playerLabel(account.getUuid(), account.getPlayerName()),
                     null, PlayerAccountEntity::getCash,
                     PlayerAccountEntity::getBank, PlayerAccountEntity::setBank,
@@ -189,10 +194,11 @@ public class InterestService {
     }
 
     private Terms terms() {
-        return new Terms(config.getInterestRate(), config.getMaxInterest(), config.getMaxBankBalance());
+        return new Terms(config.getInterestRate(), config.getMaxInterest(), config.getMaxBankBalance(),
+                config.isBankEnabled());
     }
 
-    private record Terms(double rate, double maxInterest, double primaryCap) {
+    private record Terms(double rate, double maxInterest, double primaryCap, boolean primaryBankEnabled) {
         double creditFor(double stored, double cap) {
             double bank = AmountFormat.clean(stored);
             double interest = bank <= 0 ? 0 : AmountFormat.clean(bank * rate);

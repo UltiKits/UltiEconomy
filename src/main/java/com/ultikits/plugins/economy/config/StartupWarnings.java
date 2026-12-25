@@ -63,7 +63,11 @@ public final class StartupWarnings {
             Text capText = cap > 0
                     ? Text.of(messages.key("economy.warn.interest_cap"), Arg.string("cap", String.valueOf(cap)))
                     : Text.of(messages.key("economy.warn.interest_no_cap"));
-            logger.warn(EconomyText.plain(messages, "economy.warn.interest_enabled_one_wallet", Arg.string("file", String.valueOf(file)), Arg.string("interval", String.valueOf(config.getInterestInterval())), Arg.string("rate", String.valueOf(config.getInterestRate())), Arg.text("cap", capText), Arg.string("module", String.valueOf(RUNTIME_NAME))));
+            Arg[] terms = {Arg.string("file", String.valueOf(file)), Arg.string("interval", String.valueOf(config.getInterestInterval())), Arg.string("rate", String.valueOf(config.getInterestRate())), Arg.text("cap", capText), Arg.string("module", String.valueOf(RUNTIME_NAME))};
+            // Without the bank the primary currency earns nothing (UltiKits/UltiEconomy#132).
+            logger.warn(config.isBankEnabled()
+                    ? EconomyText.plain(messages, "economy.warn.interest_enabled_one_wallet", terms)
+                    : EconomyText.plain(messages, "economy.warn.interest_enabled_bank_off", terms));
         }
         if (!config.isTaxEnabled()) {
             logger.warn(EconomyText.plain(messages, "economy.warn.tax_disabled", Arg.string("file", String.valueOf(file)), Arg.string("module", String.valueOf(RUNTIME_NAME))));

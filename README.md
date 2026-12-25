@@ -12,7 +12,7 @@ UltiTools-API 的完整 Vault 经济提供者模块。支持双钱包（现金 +
 - **Vault Economy** - Vault economy provider (no shared banks). Deprecated name-based calls work for players who are online or in the server's player cache; other names are refused. In offline mode the name's letter case must match exactly / Vault 经济提供者（不含共享银行）。已弃用的按玩家名调用适用于在线或在服务器玩家缓存中的玩家，其他名字会被拒绝。离线模式下名字的大小写必须完全一致
 - **Dual Wallet** - Separate cash and bank balances / 现金和银行双钱包
 - **Bank System** - Deposit, withdraw, min deposit, max balance / 存款、取款、最低存款、最高余额
-- **Interest** - Bank interest on a configurable interval (30 minutes by default), off by default / 按可配置间隔（默认 30 分钟）发放的银行利息，默认关闭
+- **Interest** - Bank interest on a configurable interval (30 minutes by default), off by default. With `bank.enabled: false` the primary currency earns none / 按可配置间隔（默认 30 分钟）发放的银行利息，默认关闭；`bank.enabled: false` 时主货币没有利息
 - **Wealth tax** - A bracketed tax on cash plus bank, collected into the treasury once a day; off by default, see [Wealth tax](#wealth-tax--财富税) / 财富税：每天按现金加银行存款分档收取，存入国库；默认关闭，见[财富税](#wealth-tax--财富税)
 - **Leaderboard** - Cached wealth rankings on a configurable refresh interval (60 seconds by default) / 按可配置间隔（默认 60 秒）刷新的财富排行榜
 - **PlaceholderAPI** - Rich placeholder support / 丰富的占位符支持
@@ -84,12 +84,12 @@ currency-name: Coins            # Currency display name / 货币名称
 currency-symbol: "$"            # Currency symbol / 货币符号
 
 bank:
-  enabled: true                 # Enable bank feature / 启用银行功能
+  enabled: true                 # The primary currency's bank; false keeps the balances but stops their interest / 主货币的银行；为 false 时余额保留，但不产生利息
   min-deposit: 100.0            # Minimum deposit amount / 最低存款金额
   max-balance: -1               # Max bank balance: -1 = unlimited, otherwise above 0 (0 or another negative is refused with a warning and -1 used) / 最高银行余额：-1 为无限，否则须大于 0（0 或其他负数会被拒绝并警告，改用 -1）
 
 interest:
-  enabled: false                # Pay bank interest (creates money) / 发放银行利息（凭空产生货币）
+  enabled: false                # Pay bank interest (creates money); the primary currency also needs bank.enabled: true / 发放银行利息（凭空产生货币）；主货币还需要 bank.enabled: true
   rate: 0.03                    # Interest rate per payment / 每次发放的利率
   interval: 1800                # Seconds between payments; /ul reload applies / 发放间隔（秒），重载生效
   max-interest: 10000.0         # Max interest per payment / 单次最大利息

@@ -53,7 +53,8 @@ public class EconomyConfig extends AbstractConfigEntity {
     @ConfigEntry(path = "currency-symbol", comment = "{economy.config.comment.currency_symbol}")
     private String currencySymbol = "$";
 
-    @ConfigEntry(path = "bank.enabled", comment = "{economy.config.comment.bank.enabled}")
+    @ConfigEntry(path = "bank.enabled", comment = "{economy.config.comment.bank.enabled}",
+            previousComments = {"Enable bank feature", "启用银行功能", "Enable bank feature / 启用银行功能"})
     private boolean bankEnabled = true;
 
     @ConfigEntry(path = "bank.min-deposit", comment = "{economy.config.comment.bank.min_deposit}")
@@ -62,7 +63,11 @@ public class EconomyConfig extends AbstractConfigEntity {
     @ConfigEntry(path = "bank.max-balance", comment = "{economy.config.comment.bank.max_balance}")
     private double maxBankBalance = DEFAULT_MAX_BANK_BALANCE;
 
-    @ConfigEntry(path = "interest.enabled", comment = "{economy.config.comment.interest.enabled}")
+    @ConfigEntry(path = "interest.enabled", comment = "{economy.config.comment.interest.enabled}",
+            previousComments = {"Enable interest", "Enable interest / 启用利息",
+                    "Pay bank interest (creates money) / 发放银行利息（会凭空产生货币）",
+                    "Pay bank interest every interest.interval seconds; read at each payment",
+                    "每隔 interest.interval 秒发放银行利息；每次发放前读取此开关"})
     private boolean interestEnabled = false;
 
     @ConfigEntry(path = "interest.rate", comment = "{economy.config.comment.interest.rate}")

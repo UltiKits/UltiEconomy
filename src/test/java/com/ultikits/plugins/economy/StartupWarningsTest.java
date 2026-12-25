@@ -215,6 +215,29 @@ class StartupWarningsTest extends com.ultikits.plugins.economy.testsupport.LiveE
         }
 
         @Test
+        @DisplayName("with bank.enabled: false the warning says the primary currency earns nothing, in both languages (UltiKits/UltiEconomy#132)")
+        void interestWarningWithTheBankOff() {
+            EconomyConfig config = new EconomyConfig();
+            config.setInterestEnabled(true);
+            config.setBankEnabled(false);
+
+            List<String> en = warningsMentioning("interest.enabled is true", bootWith(config));
+            List<String> zh = warningsMentioning("interest.enabled", bootWith(config, new YamlConfiguration(), "zh"));
+
+            assertThat(en).singleElement().asString()
+                    .contains(CONFIG_FILE, "bank.enabled is false", "the primary currency earns no interest",
+                            "bank-enabled: true", "interest.interval = 1800 seconds", "interest.rate = 0.03",
+                            "interest.max-interest = 10000.0", "exactly one of them",
+                            "bank.enabled: true", "interest.enabled: false", "/ul reload UltiTools-Economy")
+                    .doesNotContain("so interest is paid", "paid once per player", "<");
+            assertThat(zh).singleElement().asString()
+                    .contains(CONFIG_FILE, "bank.enabled \u4e3a false", "\u4e3b\u8d27\u5e01\u4e0d\u4ea7\u751f\u5229\u606f", "bank-enabled: true",
+                            "interest.interval = 1800", "interest.rate = 0.03", "interest.max-interest = 10000.0",
+                            "bank.enabled: true", "interest.enabled: false", "/ul reload UltiTools-Economy")
+                    .doesNotContain("\u6bcf\u4f4d\u73a9\u5bb6\u53ea\u53d1\u653e\u4e00\u6b21", "<");
+        }
+
+        @Test
         @DisplayName("Control: interest.enabled: false logs no interest warning")
         void interestOffIsNotAnnounced() {
             EconomyConfig config = new EconomyConfig();

@@ -17,6 +17,7 @@ class ModuleLogPrefixTest {
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
             "en, economy.warn.interest_enabled_one_wallet", "zh, economy.warn.interest_enabled_one_wallet",
+            "en, economy.warn.interest_enabled_bank_off", "zh, economy.warn.interest_enabled_bank_off",
             "en, economy.warn.value_out_of_range", "zh, economy.warn.value_out_of_range",
             "en, economy.warn.currency_value_out_of_range", "zh, economy.warn.currency_value_out_of_range",
             "en, economy.warn.tax_disabled", "zh, economy.warn.tax_disabled",
