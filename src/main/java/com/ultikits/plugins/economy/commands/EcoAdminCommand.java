@@ -61,7 +61,7 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("player") String playerName,
             @CmdParam("amount") String amountStr) {
 
-        double amount = parsePositiveAmount(sender, amountStr);
+        double amount = parseAmount(sender, amountStr);
         if (amount <= 0) return;
 
         withPlayer(sender, playerName, "/eco give " + playerName + " " + amountStr + " " + currencyManager.getPrimaryCurrencyId(), target -> {
@@ -83,7 +83,7 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("player") String playerName,
             @CmdParam("amount") String amountStr) {
 
-        double amount = parsePositiveAmount(sender, amountStr);
+        double amount = parseAmount(sender, amountStr);
         if (amount <= 0) return;
 
         withPlayer(sender, playerName, "/eco take " + playerName + " " + amountStr + " " + currencyManager.getPrimaryCurrencyId(), target -> {
@@ -147,7 +147,7 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("amount") String amountStr,
             @CmdParam("currency") String currencyId) {
 
-        double amount = parsePositiveAmount(sender, amountStr);
+        double amount = parseAmount(sender, amountStr);
         if (amount <= 0) return;
 
         withPlayer(sender, playerName, "/eco give " + playerName + " " + amountStr + " " + currencyId, target -> {
@@ -176,7 +176,7 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("amount") String amountStr,
             @CmdParam("currency") String currencyId) {
 
-        double amount = parsePositiveAmount(sender, amountStr);
+        double amount = parseAmount(sender, amountStr);
         if (amount <= 0) return;
 
         withPlayer(sender, playerName, "/eco take " + playerName + " " + amountStr + " " + currencyId, target -> {

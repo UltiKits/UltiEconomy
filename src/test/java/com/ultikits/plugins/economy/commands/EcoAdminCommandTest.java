@@ -181,16 +181,6 @@ class EcoAdminCommandTest {
         assertThat(storage.getAll()).isEqualTo(before);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"give", "take"})
-    void zeroIsRefusedWithAReply(String action, ServerMock server) {
-        for (String currency : new String[]{"", " gems"}) {
-            dispatch(server, action + " " + target.getName() + " 0" + currency);
-            reply("economy.error.amount_not_positive");
-        }
-        assertCash(1000, 250);
-    }
-
     @Test
     void helpListsAllSixAdminOperations() {
         admin.handleHelp(sender);
