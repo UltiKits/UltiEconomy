@@ -18,6 +18,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 
+import java.util.function.Consumer;
+
 @CmdExecutor(
         permission = "ultieconomy.admin",
         description = "economy.command.eco.description",
@@ -31,6 +33,7 @@ public class EcoAdminCommand extends BaseCommandExecutor {
     private CurrencyManager currencyManager;
 
     private final Messages messages;
+    private final PlayerLookup players;
 
     public EcoAdminCommand(UltiToolsPlugin plugin, EconomyService economyService) {
         this(plugin, economyService, EconomyText.messagesFor(plugin));
@@ -44,6 +47,12 @@ public class EcoAdminCommand extends BaseCommandExecutor {
                 plugin.getConfig(EconomyConfig.class),
                 plugin.getDataOperator(TreasuryEntity.class));
         this.currencyManager = ((UltiEconomy) plugin).getCurrencyManager();
+        this.players = new PlayerLookup(plugin, messages, Bukkit::getOfflinePlayer);
+    }
+
+    /** Drops the commands still waiting for a player's name; each leaves a line in the log. */
+    public void discardWaiting() {
+        players.discard();
     }
 
     @CmdMapping(format = "give <player> <amount>")
@@ -52,21 +61,20 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("player") String playerName,
             @CmdParam("amount") String amountStr) {
 
-        double amount = parseAmount(sender, amountStr);
+        double amount = parsePositiveAmount(sender, amountStr);
         if (amount <= 0) return;
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
-
-        boolean success = economyService.addCash(target.getUniqueId(), amount);
-        if (success) {
-            String formatted = economyService.formatAmount(amount);
-            EconomyText.send(messages, sender, "economy.admin.gave", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.operation_failed");
-        }
+        withPlayer(sender, playerName, "/eco give " + playerName + " " + amountStr + " " + currencyManager.getPrimaryCurrencyId(), target -> {
+            boolean success = economyService.addCash(target.getUniqueId(), amount);
+            if (success) {
+                String formatted = economyService.formatAmount(amount);
+                EconomyText.send(messages, sender, "economy.admin.gave", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
+            } else {
+                EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
+                        ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                        ? "economy.error.busy" : "economy.error.operation_failed");
+            }
+        });
     }
 
     @CmdMapping(format = "take <player> <amount>")
@@ -75,21 +83,20 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("player") String playerName,
             @CmdParam("amount") String amountStr) {
 
-        double amount = parseAmount(sender, amountStr);
+        double amount = parsePositiveAmount(sender, amountStr);
         if (amount <= 0) return;
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
-
-        boolean success = economyService.takeCash(target.getUniqueId(), amount);
-        if (success) {
-            String formatted = economyService.formatAmount(amount);
-            EconomyText.send(messages, sender, "economy.admin.took", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.insufficient_balance");
-        }
+        withPlayer(sender, playerName, "/eco take " + playerName + " " + amountStr + " " + currencyManager.getPrimaryCurrencyId(), target -> {
+            boolean success = economyService.takeCash(target.getUniqueId(), amount);
+            if (success) {
+                String formatted = economyService.formatAmount(amount);
+                EconomyText.send(messages, sender, "economy.admin.took", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
+            } else {
+                EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
+                        ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                        ? "economy.error.busy" : "economy.error.insufficient_balance");
+            }
+        });
     }
 
     @CmdMapping(format = "set <player> <amount>")
@@ -101,18 +108,17 @@ public class EcoAdminCommand extends BaseCommandExecutor {
         double amount = parseAmount(sender, amountStr);
         if (amount < 0) return;
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
-
-        boolean success = economyService.setCash(target.getUniqueId(), amount);
-        if (success) {
-            String formatted = economyService.formatAmount(amount);
-            EconomyText.send(messages, sender, "economy.admin.set", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.operation_failed");
-        }
+        withPlayer(sender, playerName, "/eco set " + playerName + " " + amountStr + " " + currencyManager.getPrimaryCurrencyId(), target -> {
+            boolean success = economyService.setCash(target.getUniqueId(), amount);
+            if (success) {
+                String formatted = economyService.formatAmount(amount);
+                EconomyText.send(messages, sender, "economy.admin.set", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
+            } else {
+                EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
+                        ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                        ? "economy.error.busy" : "economy.error.operation_failed");
+            }
+        });
     }
 
     @CmdMapping(format = "check <player>")
@@ -120,17 +126,16 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdSender CommandSender sender,
             @CmdParam("player") String playerName) {
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
+        withPlayer(sender, playerName, "/eco check " + playerName + " " + currencyManager.getPrimaryCurrencyId(), target -> {
+            double cash = economyService.getCash(target.getUniqueId());
+            double bank = economyService.getBank(target.getUniqueId());
+            double total = economyService.getTotalWealth(target.getUniqueId());
 
-        double cash = economyService.getCash(target.getUniqueId());
-        double bank = economyService.getBank(target.getUniqueId());
-        double total = economyService.getTotalWealth(target.getUniqueId());
-
-        EconomyText.send(messages, sender, "economy.admin.header", Arg.string("player", target.getName()));
-        EconomyText.send(messages, sender, "economy.admin.check_cash", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(cash))));
-        EconomyText.send(messages, sender, "economy.admin.check_bank", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(bank))));
-        EconomyText.send(messages, sender, "economy.money.total", Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(total))));
+            EconomyText.send(messages, sender, "economy.admin.header", Arg.string("player", target.getName()));
+            EconomyText.send(messages, sender, "economy.admin.check_cash", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(cash))));
+            EconomyText.send(messages, sender, "economy.admin.check_bank", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(bank))));
+            EconomyText.send(messages, sender, "economy.money.total", Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(total))));
+        });
     }
 
     // --- Currency-aware overloads ---
@@ -142,27 +147,26 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("amount") String amountStr,
             @CmdParam("currency") String currencyId) {
 
-        double amount = parseAmount(sender, amountStr);
+        double amount = parsePositiveAmount(sender, amountStr);
         if (amount <= 0) return;
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
+        withPlayer(sender, playerName, "/eco give " + playerName + " " + amountStr + " " + currencyId, target -> {
+            CurrencyDefinition currency = currencyManager.resolve(currencyId);
+            if (currency == null) {
+                EconomyText.send(messages, sender, "economy.error.currency_not_found");
+                return;
+            }
 
-        CurrencyDefinition currency = currencyManager.resolve(currencyId);
-        if (currency == null) {
-            EconomyText.send(messages, sender, "economy.error.currency_not_found");
-            return;
-        }
-
-        boolean success = economyService.addCash(target.getUniqueId(), amount, currency.getId());
-        if (success) {
-            String formatted = economyService.formatAmount(amount, currency.getId());
-            EconomyText.send(messages, sender, "economy.admin.gave", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.operation_failed");
-        }
+            boolean success = economyService.addCash(target.getUniqueId(), amount, currency.getId());
+            if (success) {
+                String formatted = economyService.formatAmount(amount, currency.getId());
+                EconomyText.send(messages, sender, "economy.admin.gave", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
+            } else {
+                EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
+                        ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                        ? "economy.error.busy" : "economy.error.operation_failed");
+            }
+        });
     }
 
     @CmdMapping(format = "take <player> <amount> <currency>")
@@ -172,27 +176,26 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("amount") String amountStr,
             @CmdParam("currency") String currencyId) {
 
-        double amount = parseAmount(sender, amountStr);
+        double amount = parsePositiveAmount(sender, amountStr);
         if (amount <= 0) return;
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
+        withPlayer(sender, playerName, "/eco take " + playerName + " " + amountStr + " " + currencyId, target -> {
+            CurrencyDefinition currency = currencyManager.resolve(currencyId);
+            if (currency == null) {
+                EconomyText.send(messages, sender, "economy.error.currency_not_found");
+                return;
+            }
 
-        CurrencyDefinition currency = currencyManager.resolve(currencyId);
-        if (currency == null) {
-            EconomyText.send(messages, sender, "economy.error.currency_not_found");
-            return;
-        }
-
-        boolean success = economyService.takeCash(target.getUniqueId(), amount, currency.getId());
-        if (success) {
-            String formatted = economyService.formatAmount(amount, currency.getId());
-            EconomyText.send(messages, sender, "economy.admin.took", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.insufficient_balance");
-        }
+            boolean success = economyService.takeCash(target.getUniqueId(), amount, currency.getId());
+            if (success) {
+                String formatted = economyService.formatAmount(amount, currency.getId());
+                EconomyText.send(messages, sender, "economy.admin.took", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
+            } else {
+                EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
+                        ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                        ? "economy.error.busy" : "economy.error.insufficient_balance");
+            }
+        });
     }
 
     @CmdMapping(format = "set <player> <amount> <currency>")
@@ -205,24 +208,23 @@ public class EcoAdminCommand extends BaseCommandExecutor {
         double amount = parseAmount(sender, amountStr);
         if (amount < 0) return;
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
+        withPlayer(sender, playerName, "/eco set " + playerName + " " + amountStr + " " + currencyId, target -> {
+            CurrencyDefinition currency = currencyManager.resolve(currencyId);
+            if (currency == null) {
+                EconomyText.send(messages, sender, "economy.error.currency_not_found");
+                return;
+            }
 
-        CurrencyDefinition currency = currencyManager.resolve(currencyId);
-        if (currency == null) {
-            EconomyText.send(messages, sender, "economy.error.currency_not_found");
-            return;
-        }
-
-        boolean success = economyService.setCash(target.getUniqueId(), amount, currency.getId());
-        if (success) {
-            String formatted = economyService.formatAmount(amount, currency.getId());
-            EconomyText.send(messages, sender, "economy.admin.set", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
-        } else {
-            EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
-                    ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
-                    ? "economy.error.busy" : "economy.error.operation_failed");
-        }
+            boolean success = economyService.setCash(target.getUniqueId(), amount, currency.getId());
+            if (success) {
+                String formatted = economyService.formatAmount(amount, currency.getId());
+                EconomyText.send(messages, sender, "economy.admin.set", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(formatted)));
+            } else {
+                EconomyText.send(messages, sender, economyService.isLastChangeInvalid()
+                        ? "economy.error.invalid_amount" : economyService.isLastChangeBusy()
+                        ? "economy.error.busy" : "economy.error.operation_failed");
+            }
+        });
     }
 
     @CmdMapping(format = "check <player> <currency>")
@@ -231,24 +233,23 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdParam("player") String playerName,
             @CmdParam("currency") String currencyId) {
 
-        OfflinePlayer target = resolvePlayer(sender, playerName);
-        if (target == null) return;
+        withPlayer(sender, playerName, "/eco check " + playerName + " " + currencyId, target -> {
+            CurrencyDefinition currency = currencyManager.resolve(currencyId);
+            if (currency == null) {
+                EconomyText.send(messages, sender, "economy.error.currency_not_found");
+                return;
+            }
+            String resolvedId = currency.getId();
 
-        CurrencyDefinition currency = currencyManager.resolve(currencyId);
-        if (currency == null) {
-            EconomyText.send(messages, sender, "economy.error.currency_not_found");
-            return;
-        }
-        String resolvedId = currency.getId();
+            double cash = economyService.getCash(target.getUniqueId(), resolvedId);
+            double bank = economyService.getBank(target.getUniqueId(), resolvedId);
+            double total = economyService.getTotalWealth(target.getUniqueId(), resolvedId);
 
-        double cash = economyService.getCash(target.getUniqueId(), resolvedId);
-        double bank = economyService.getBank(target.getUniqueId(), resolvedId);
-        double total = economyService.getTotalWealth(target.getUniqueId(), resolvedId);
-
-        EconomyText.send(messages, sender, "economy.admin.header_currency", Arg.string("player", target.getName()), Arg.string("currency", resolvedId));
-        EconomyText.send(messages, sender, "economy.admin.check_cash", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(cash, resolvedId))));
-        EconomyText.send(messages, sender, "economy.admin.check_bank", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(bank, resolvedId))));
-        EconomyText.send(messages, sender, "economy.money.total", Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(total, resolvedId))));
+            EconomyText.send(messages, sender, "economy.admin.header_currency", Arg.string("player", target.getName()), Arg.string("currency", resolvedId));
+            EconomyText.send(messages, sender, "economy.admin.check_cash", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(cash, resolvedId))));
+            EconomyText.send(messages, sender, "economy.admin.check_bank", Arg.string("player", String.valueOf(target.getName())), Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(bank, resolvedId))));
+            EconomyText.send(messages, sender, "economy.money.total", Arg.component("amount", LegacyConfigText.text(economyService.formatAmount(total, resolvedId))));
+        });
     }
 
     @CmdMapping(format = "treasury")
@@ -268,7 +269,7 @@ public class EcoAdminCommand extends BaseCommandExecutor {
     public void onTreasuryWithdraw(
             @CmdSender CommandSender sender,
             @CmdParam("amount") String amountStr) {
-        double amount = parseAmount(sender, amountStr);
+        double amount = parsePositiveAmount(sender, amountStr);
         if (amount <= 0) return;
         String primaryId = currencyManager.getPrimaryCurrency().getId();
         try {
@@ -289,12 +290,14 @@ public class EcoAdminCommand extends BaseCommandExecutor {
             @CmdSender CommandSender sender,
             @CmdParam("amount") String amountStr,
             @CmdParam("currency") String currencyId) {
-        double amount = parseAmount(sender, amountStr);
+        double amount = parsePositiveAmount(sender, amountStr);
         if (amount <= 0) return;
+        CurrencyDefinition currency = CurrencyArguments.resolveOrRefuse(plugin, messages, sender, currencyId);
+        if (currency == null) return;
         try {
-            boolean success = taxService.withdrawFromTreasury(amount, currencyId);
+            boolean success = taxService.withdrawFromTreasury(amount, currency.getId());
             if (success) {
-                String formatted = economyService.formatAmount(amount, currencyId);
+                String formatted = economyService.formatAmount(amount, currency.getId());
                 EconomyText.send(messages, sender, "economy.treasury.withdrawn", Arg.component("amount", LegacyConfigText.text(formatted)));
             } else {
                 EconomyText.send(messages, sender, taxService.isLastWriteBusy() ? "economy.error.busy" : "economy.treasury.insufficient");
@@ -315,14 +318,25 @@ public class EcoAdminCommand extends BaseCommandExecutor {
         EconomyText.send(messages, sender, "economy.help.command", Arg.string("command", "/eco treasury withdraw <amount> [currency]"));
     }
 
-    @SuppressWarnings("deprecation")
-    private OfflinePlayer resolvePlayer(CommandSender sender, String name) {
-        OfflinePlayer player = Bukkit.getOfflinePlayer(name);
-        if (!player.hasPlayedBefore() && !player.isOnline()) {
-            EconomyText.send(messages, sender, "economy.error.player_not_found");
-            return null;
+    /** Runs {@code action} for a player who has played here; anyone else is refused. */
+    private void withPlayer(CommandSender sender, String name, String command, Consumer<OfflinePlayer> action) {
+        players.run(sender, name, command, player -> {
+            if (!player.hasPlayedBefore() && !player.isOnline()) {
+                EconomyText.send(messages, sender, "economy.error.player_not_found");
+                return;
+            }
+            action.accept(player);
+        });
+    }
+
+    /** An amount above zero, or -1 after the refusal was sent. */
+    private double parsePositiveAmount(CommandSender sender, String amountStr) {
+        double amount = parseAmount(sender, amountStr);
+        if (amount == 0) {
+            EconomyText.send(messages, sender, "economy.error.amount_not_positive");
+            return -1;
         }
-        return player;
+        return amount;
     }
 
     private double parseAmount(CommandSender sender, String amountStr) {

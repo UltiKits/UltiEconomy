@@ -1,6 +1,7 @@
 package com.ultikits.plugins.economy;
 
 import com.ultikits.plugins.economy.config.EconomyConfig;
+import com.ultikits.plugins.economy.commands.EcoAdminCommand;
 import com.ultikits.plugins.economy.config.ConfigRanges;
 import com.ultikits.plugins.economy.config.RemovedConfigKeys;
 import com.ultikits.plugins.economy.config.StartupWarnings;
@@ -120,7 +121,7 @@ public class UltiEconomy extends UltiToolsPlugin {
             synchronized (this) {
                 if (noteFactory == null) {
                     Plugin bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
-                    noteFactory = new MoneyNoteFactory(bukkitPlugin, messages);
+                    noteFactory = new MoneyNoteFactory(bukkitPlugin, this, messages);
                 }
             }
         }
@@ -214,6 +215,11 @@ public class UltiEconomy extends UltiToolsPlugin {
                 config.removeChangeListener(configRangesWatch);
             }
             configRangesWatch = null;
+        }
+        // Commands still waiting for a player's name must not change a balance later (UltiKits/UltiEconomy#129).
+        EcoAdminCommand admin = getBeanRegistry() == null ? null : getBeanRegistry().getBean(EcoAdminCommand.class);
+        if (admin != null) {
+            admin.discardWaiting();
         }
     }
 

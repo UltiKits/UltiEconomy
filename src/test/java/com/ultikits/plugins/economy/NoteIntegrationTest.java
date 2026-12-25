@@ -47,10 +47,10 @@ class NoteIntegrationTest {
         var item = player.getInventory().getItemInMainHand();
         assertThat(item.getType()).isEqualTo(Material.PAPER);
         var meta = item.getItemMeta();
-        assertThat(meta.displayName().compact()).isEqualTo(Component.text("[纸币] 12.50 coins", NamedTextColor.GOLD)
+        assertThat(meta.displayName().compact()).isEqualTo(Component.text("[纸币] 12.50 金币", NamedTextColor.GOLD)
                 .decoration(TextDecoration.ITALIC, false));
         assertThat(meta.lore()).containsExactly(
-                Component.text("货币: coins", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("货币: 金币", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                 Component.text("面额: 12.50", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                 Component.text("创建者: " + player.getName(), NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
         var data = meta.getPersistentDataContainer();

@@ -40,6 +40,7 @@ economy.error.insufficient_balance: "<red>Insufficient balance"
 economy.error.insufficient_bank_balance: "<red>Insufficient bank balance"
 economy.error.invalid_amount: "<red>Invalid amount"
 economy.error.operation_failed: "<red>Operation failed"
+economy.error.player_lookup_failed: "<red>The player could not be looked up; nothing was changed. Please try again later."
 economy.error.player_not_found: "<red>Player not found"
 economy.help.bank: "View bank balance"
 economy.help.bank_currency: "View bank balance (specific currency)"
@@ -81,6 +82,7 @@ economy.log.account_currency.failed: |-
   Reason: the database could not be read or written while checking which currency the existing balances are in: <reason>
   Fix the storage problem and restart.
 economy.log.account_currency.recorded: "This database now records that its player accounts are in '<currency>', the primary currency in config/currencies.yml. If the primary currency was changed just before this start, that is wrong: stop the server, make the previous currency primary again, and follow the error the next start logs."
+economy.log.account_currency.replaced: "No player has an account yet, so this database now records '<currency>' instead of '<recorded>' as the primary currency. Every server that shares this database must use the same primary currency."
 economy.log.account_currency.undefined: |-
   UltiEconomy did not start. No balance was changed.
   Reason: account-currency is '<declared>', but there is no currency with that id in plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml.
@@ -96,6 +98,11 @@ economy.log.account_currency.unknown: |-
   If this message appears again after that, follow (1).
 economy.log.account_update_failed: "Failed to update account: <reason>"
 economy.log.balance_update_failed: "Failed to update balance: <reason>"
+economy.log.command_dropped: "This command from <sender> was not carried out and changed no balance: <command>. Reason: <reason>"
+economy.log.command_dropped_reason.lookup_failed: "the player's name could not be looked up"
+economy.log.command_dropped_reason.sender_left: "the sender left while the player's name was being looked up"
+economy.log.command_dropped_reason.unloading: "UltiEconomy was unloaded or the server stopped while the player's name was being looked up"
+economy.log.command_unknown: "This command from <sender> ended in an error, so it is unknown whether it changed the balance: <command>. Check the balance before repeating it."
 economy.log.interest_row_gone: "The stored balance row no longer exists (another writer removed it after this payment read it)"
 economy.log.interest_write_failed: "Interest payment: failed to write a bank balance, it was not credited: <reason>"
 economy.log.interest_write_unknown: "Interest payment: writing the <currency> bank balance of player <player> ended in an error, so the result is unknown. The balance was <before> and <amount> was being added. Check the balance before crediting it by hand. Reason: <reason>"

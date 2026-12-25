@@ -40,6 +40,7 @@ economy.error.insufficient_balance: "<red>余额不足"
 economy.error.insufficient_bank_balance: "<red>银行存款不足"
 economy.error.invalid_amount: "<red>无效的金额"
 economy.error.operation_failed: "<red>操作失败"
+economy.error.player_lookup_failed: "<red>无法查询该玩家，没有做任何改动，请稍后再试。"
 economy.error.player_not_found: "<red>玩家不存在"
 economy.help.bank: "查看银行存款"
 economy.help.bank_currency: "查看指定货币银行存款"
@@ -81,6 +82,7 @@ economy.log.account_currency.failed: |-
   原因：核对已有余额是哪种货币时，无法读取或写入数据库：<reason>
   请修复存储问题，然后重启。
 economy.log.account_currency.recorded: "此数据库现在记录：玩家账户用的是“<currency>”，即 config/currencies.yml 中的主货币。如果在本次启动前刚更换过主货币，这条记录就是错的：请停服，把原来的货币改回主货币，再按下次启动时的报错处理。"
+economy.log.account_currency.replaced: "还没有任何玩家账户，因此此数据库记录的主货币已从“<recorded>”改为“<currency>”。共用此数据库的所有服务器必须使用相同的主货币。"
 economy.log.account_currency.undefined: |-
   UltiEconomy 未启动，余额没有改动。
   原因：account-currency 的值为“<declared>”，但 plugins/UltiTools/pluginConfig/UltiTools-Economy/config/currencies.yml 中没有此 ID 的货币。
@@ -96,6 +98,11 @@ economy.log.account_currency.unknown: |-
   如果改回后仍出现本提示，再按 (1) 处理。
 economy.log.account_update_failed: "更新账户失败: <reason>"
 economy.log.balance_update_failed: "更新余额失败: <reason>"
+economy.log.command_dropped: "<sender> 的这条命令没有执行，余额没有改动：<command>。原因：<reason>"
+economy.log.command_dropped_reason.lookup_failed: "无法查询玩家名"
+economy.log.command_dropped_reason.sender_left: "查询玩家名期间，发送命令的玩家已离开"
+economy.log.command_dropped_reason.unloading: "查询玩家名期间，UltiEconomy 被卸载或服务器停止"
+economy.log.command_unknown: "<sender> 的这条命令执行时出错，无法确定余额是否已改动：<command>。请先核对余额，再决定是否重新执行。"
 economy.log.interest_row_gone: "数据库中已没有这条余额记录（本次发放读取后被其他写入方删除）"
 economy.log.interest_write_failed: "利息发放：写入银行余额失败，本次未入账：<reason>"
 economy.log.interest_write_unknown: "利息发放：写入玩家 <player> 的 <currency> 银行余额时出错，结果未知。原余额为 <before>，本次应增加 <amount>。手工补发前请先核对余额。原因：<reason>"

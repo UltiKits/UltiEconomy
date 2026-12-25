@@ -70,7 +70,12 @@ class UltiEconomyLanguageCatalogueTest {
                     "Vault and other server-side consumers use the fallback name.", "economy.config.currency_name"),
             new DynamicSite(PACKAGE + "service/EconomyServiceImpl.java", "key",
                     "A failed write describes the account or secondary wallet table.",
-                    "economy.log.account_update_failed", "economy.log.balance_update_failed"));
+                    "economy.log.account_update_failed", "economy.log.balance_update_failed"),
+            new DynamicSite(PACKAGE + "commands/PlayerLookup.java", "reason",
+                    "A command that was not carried out names why.",
+                    "economy.log.command_dropped_reason.lookup_failed",
+                    "economy.log.command_dropped_reason.sender_left",
+                    "economy.log.command_dropped_reason.unloading"));
 
     private static List<SourceFile> sources;
     private static I18nSourceScanner.SuggestScan suggestScan;
