@@ -56,7 +56,7 @@ public class PayCommand extends BaseCommandExecutor {
             return;
         }
 
-        Player target = Bukkit.getPlayer(targetName);
+        Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
             EconomyText.send(messages, sender, "economy.error.player_not_found");
             return;
@@ -109,7 +109,7 @@ public class PayCommand extends BaseCommandExecutor {
         }
         String resolvedId = currency.getId();
 
-        Player target = Bukkit.getPlayer(targetName);
+        Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
             EconomyText.send(messages, sender, "economy.error.player_not_found");
             return;
