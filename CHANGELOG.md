@@ -15,15 +15,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`/eco give`, `take`, `set` and `check` no longer hold up the server while a player's name is looked up**
   (UltiKits/UltiEconomy#129). Nothing changes for players who are online or in the server's player cache. For any other name
   the reply now comes a moment later, so a panel or RCON client that only shows immediate output may not show it. Commands
-  for one player still run in the order they were entered. If the lookup fails, the sender leaves or the server stops first,
-  no balance changes and the console logs the whole command.
+  for one player still run in the order they were entered. If the sender leaves or the server stops first, no balance
+  changes and the console logs the whole command. If Mojang cannot be reached, the server treats the name as unknown and
+  the reply is `Player not found`.
 - New money notes show the currency's display name instead of its id (UltiKits/UltiEconomy#133). Existing notes keep their
   text and can still be redeemed.
 - **`/pay` 只付给输入了完整名字的玩家**（UltiKits/UltiEconomy#126）。以前输入名字的一部分就会付款：Alexander 在线、Alex 离线时，
   `/pay Alex 100` 会付给 Alexander。大小写仍然不限，回复会写明实际收款的玩家。
 - **`/eco give`、`take`、`set`、`check` 查询玩家名字时不再卡住服务器**（UltiKits/UltiEconomy#129）。在线或在服务器玩家缓存中的玩家
-  没有变化。其他名字的回复会稍后才到，只显示即时输出的面板或 RCON 客户端可能看不到。对同一玩家的命令仍按输入顺序执行。查询失败、
-  发送者离开或服务器先停止时，余额不变，控制台会记录整条命令。
+  没有变化。其他名字的回复会稍后才到，只显示即时输出的面板或 RCON 客户端可能看不到。对同一玩家的命令仍按输入顺序执行。发送者离开
+  或服务器先停止时，余额不变，控制台会记录整条命令。无法连接 Mojang 时，服务器会把这个名字当作不存在，回复“玩家不存在”。
 - 新纸币显示货币的显示名，不再显示 ID（UltiKits/UltiEconomy#133）。已有纸币的文字不变，仍可兑换。
 
 ### Fixed

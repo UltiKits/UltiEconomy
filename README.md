@@ -151,7 +151,7 @@ Off by default. Set `wealth-tax.enabled: true`, keep `tax.enabled: true`, and ru
 | `%ultieconomy_top_balance_N%` | Nth richest player balance / 第 N 名玩家余额 |
 | `%ultieconomy_<currency>_cash%` | The same for one currency; also `_bank`, `_total`, `_cash_formatted` and `_rank` / 指定货币的现金；`_bank`、`_total`、`_cash_formatted`、`_rank` 同理 |
 
-`<currency>` is the currency's id as written in `config/currencies.yml`. Ids with capital letters or underscores work, for example `%ultieconomy_vip_points_cash%`. Letter case only matters when two ids differ in nothing else. / `<currency>` 是 `config/currencies.yml` 中写的货币 ID。带大写字母或下划线的 ID 也可以用，例如 `%ultieconomy_vip_points_cash%`。只有两个 ID 仅大小写不同时，才需要区分大小写。
+`<currency>` is the currency's id as written in `config/currencies.yml`. Ids with capital letters or underscores work, for example `%ultieconomy_vip_points_cash%`. Write the id exactly as it is there; an id that is all lowercase also works in any other letter case. / `<currency>` 是 `config/currencies.yml` 中写的货币 ID。带大写字母或下划线的 ID 也可以用，例如 `%ultieconomy_vip_points_cash%`。请照 ID 原样写；全小写的 ID 用任何大小写都可以。
 
 ## Dependencies / 依赖
 

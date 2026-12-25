@@ -240,12 +240,15 @@ comes when the lookup is done (`PlayerLookup`, UltiKits/UltiEconomy#129):
 - Lookups run one at a time in the order entered. A command for a name that is still waiting runs after the
   earlier ones, so `give`, `take` and `set` for one player keep their order; other known players are not delayed.
 - The balance is read and changed on the server thread after the lookup, so the state at that moment decides.
-- If the lookup itself fails, the reply is `The player could not be looked up; nothing was changed. Please try
-  again later.`; for a name nobody has played under it is `Player not found`. Neither changes a balance.
-- If the sender leaves, the lookup fails, or the module unloads or the server stops first, the command is not
-  carried out, and one ERROR line starting `This command from <sender> was not carried out and changed no
-  balance:` gives the whole command with amount and currency, and the reason.
+- A name nobody has played under gets `Player not found`. So does a name whose request to Mojang failed: the
+  server then reports the player as unknown, and the module logs no ERROR line for it. Only when the server's
+  lookup itself ends in an error is the reply `The player could not be looked up; nothing was changed. Please
+  try again later.`
+- If the sender leaves, the server's lookup ends in an error, or the module unloads or the server stops first,
+  the command is not carried out, and one ERROR line starting `This command from <sender> was not carried out
+  and changed no balance:` gives the whole command with amount and currency, and the reason.
 - A panel or RCON client that only shows output produced at once may not show the later reply.
+- A cached name means the player the server last saw under it, also when the cache entry has expired.
 - In offline mode a cached name counts only in the exact letter case, as names differing in case are
   different players there.
 
