@@ -5,7 +5,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.2] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later. When updating from a version before 5.0.1, first read each of these changelog
+sections that is newer than your version, in this order:
+
+1. [3.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#300---2026-10-21)
+2. [4.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#400---2026-12-07)
+3. [5.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#500---2026-12-24)
+4. [5.0.1](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#501---2026-12-24)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 5.0.1 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [3.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#300---2026-10-21)
+2. [4.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#400---2026-12-07)
+3. [5.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#500---2026-12-24)
+4. [5.0.1](https://github.com/UltiKits/UltiEconomy/blob/v5.0.2/CHANGELOG.md#501---2026-12-24)
+
+What server owners will notice after updating:
+
+- `/pay` needs the player's full name. Part of a name is answered with `Player not found`.
+- `/eco give`, `take`, `set` and `check` reply a moment later for a player who is neither online nor in the server's player
+  cache. A panel or RCON client that only shows immediate output may not show that reply.
+
+升级后服主会看到的变化：
+
+- `/pay` 必须输入玩家的完整名字，只输入一部分会提示“玩家不存在”。
+- 玩家既不在线、也不在服务器玩家缓存中时，`/eco give`、`take`、`set`、`check` 的回复会稍后才到。只显示即时输出的面板或 RCON
+  客户端可能看不到这条回复。
 
 ### Changed
 
