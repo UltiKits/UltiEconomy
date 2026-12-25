@@ -5,7 +5,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.3] - 2026-12-25
+
+**If your server has `bank.enabled: false` and `interest.enabled: true`, the primary currency stops earning interest after
+this update.** To keep paying it, set `bank.enabled: true` in `config/config.yml`; players can then also deposit and withdraw.
+
+**如果你的服务器设置了 `bank.enabled: false`，同时 `interest.enabled: true`，更新后主货币的利息会停止发放。** 要继续发放，请在
+`config/config.yml` 中设置 `bank.enabled: true`；玩家也会因此可以存款和取款。
+
+Requires UltiTools-API 7.8.0 or later. When updating from a version before 5.0.2, first read each of these changelog
+sections that is newer than your version, in this order:
+
+1. [3.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#300---2026-10-21)
+2. [4.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#400---2026-12-07)
+3. [5.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#500---2026-12-24)
+4. [5.0.1](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#501---2026-12-24)
+5. [5.0.2](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#502---2026-12-25)
+
+Stop the server and make a backup first: [how to back up and restore](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/README.md#backing-up-and-restoring--备份与还原).
+
+需要 UltiTools-API 7.8.0 或更高版本。从 5.0.2 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [3.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#300---2026-10-21)
+2. [4.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#400---2026-12-07)
+3. [5.0.0](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#500---2026-12-24)
+4. [5.0.1](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#501---2026-12-24)
+5. [5.0.2](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/CHANGELOG.md#502---2026-12-25)
+
+更新前请先停服并备份：[备份与还原的做法](https://github.com/UltiKits/UltiEconomy/blob/v5.0.3/README.md#backing-up-and-restoring--备份与还原)。
 
 ### Changed
 
